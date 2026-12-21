@@ -18,6 +18,22 @@ Extract the whole archive and keep its files together. On Windows, right-click t
 
 Windows and macOS may warn or block launch because these builds lack a paid signing certificate and Apple notarization. Linux requires a compatible desktop environment. To update, extract the [latest release](https://github.com/Danny625/physics-game-engine-api/releases/latest) into a fresh folder. Your levels and scores stay in your user profile.
 
+## 🍿 Demo
+
+[![30-second gameplay demo showing a shot in Level 5, building Triple Stack and winning a ranked run](docs/demo/preview.gif)](https://raw.githubusercontent.com/Danny625/physics-game-engine-api/main/docs/demo/physics-game.mp4)
+
+[Download the full-resolution video](https://raw.githubusercontent.com/Danny625/physics-game-engine-api/main/docs/demo/physics-game.mp4) · MP4 · 30 seconds · 1.6 MB
+
+Watch **Triple Stack** go from a personal draft to a published level. One blue bird splits into three and clears the level for **1,600 points**. Recorded in v1.0.0 with scripted controls and a local Community server. The names and scores are demo data.
+
+## 📸 Screenshots
+
+| Gameplay · Level 5 | Builder · Triple Stack |
+|:---:|:---:|
+| [![Aiming a shot at three towers in Level 5](docs/screenshots/gameplay.png)](docs/screenshots/gameplay.png) | [![Arranging blocks and targets in Builder](docs/screenshots/builder-mode.png)](docs/screenshots/builder-mode.png) |
+| **Community · Published levels** | **Leaderboard · Ranked scores** |
+| [![Community level browser listing Triple Stack first](docs/screenshots/community.png)](docs/screenshots/community.png) | [![Triple Stack leaderboard with four completed runs](docs/screenshots/leaderboard.png)](docs/screenshots/leaderboard.png) |
+
 ## Contents
 
 - [Demo](#-demo)
@@ -36,27 +52,8 @@ Windows and macOS may warn or block launch because these builds lack a paid sign
 - [Design Decisions](#-design-decisions)
 - [What I Learned](#-what-i-learned)
 - [Future Improvements](#-future-improvements)
+- [Packaging](#-packaging)
 - [Asset Credits](#-asset-credits)
-
-## 🍿 Demo
-
-[![Angry Birds Physics Engine Demo](https://img.youtube.com/vi/O0r57TcT31w/maxresdefault.jpg)](https://www.youtube.com/watch?v=O0r57TcT31w)
-
-> The video and screenshots show an earlier build. The updated desktop client also supports personal drafts and community play.
-
-## 📸 Screenshots
-
-### Gameplay
-
-![Gameplay screenshot](docs/screenshots/gameplay.png)
-
-### Builder Mode
-
-![Builder mode screenshot](docs/screenshots/builder-mode.png)
-
-### Saved Levels / High Scores
-
-![Saved levels or high scores](docs/screenshots/saves-or-highscores.png)
 
 ## 🚀 Quick Start
 
@@ -291,7 +288,6 @@ The server binds a player name and snapshot to a token. A database row lock lets
 
 ## 💭 Future Improvements
 
-- Add an updated gameplay GIF
 - Add more regression tests for edge-case physics interactions
 - Add level metadata such as description, difficulty, and tags
 
