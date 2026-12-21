@@ -405,7 +405,7 @@ class PygameClient:
                     self.save_dialog_text = level.name
                     break
         else:
-            slot_number = len(list(self.library.levels().items())) + 1
+            slot_number = len(self.library.levels()) + 1
             self.save_dialog_text = f"Builder Level {slot_number:02d}"
         self.show_save_dialog = True
         self.show_builder_load_menu = False
@@ -1012,7 +1012,7 @@ class PygameClient:
             "Blue Bird: press Space to split into three lighter birds.",
             "Mighty Eagle: press Space to slam straight down.",
             "R replays the current level or playtest.",
-            "Builder mode: Save names a JSON slot; Replace overwrites the loaded slot.",
+            "Save creates a personal draft. Replace updates the current draft.",
             "Use Load to open the saved-level menu.",
             "Esc returns to the menu. H closes this help panel.",
         ]
@@ -1461,7 +1461,7 @@ class PygameClient:
             title, self.medium_font, PANEL_DARK, (panel_rect.centerx, panel_rect.y + 44)
         )
         self._blit_text(
-            "Name this layout, then save a new slot or replace the loaded one.",
+            "Name this layout, then save a new draft or replace the current one.",
             self.micro_font,
             TEXT_MUTED,
             (panel_rect.centerx, panel_rect.y + 82),
