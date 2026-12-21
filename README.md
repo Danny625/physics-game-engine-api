@@ -10,13 +10,29 @@ Play five built-in levels, build your own, and track personal bests offline. The
 
 | Download for your computer | Open after extracting |
 |---|---|
-| [Windows · x64 (ZIP)](https://github.com/Danny625/physics-game-engine-api/releases/latest/download/PhysicsGame-Windows.zip) | `PhysicsGame.exe` |
-| [macOS · Apple silicon (ZIP)](https://github.com/Danny625/physics-game-engine-api/releases/latest/download/PhysicsGame-macOS.zip) | `PhysicsGame.app` |
-| [Linux · x64 (tar.gz)](https://github.com/Danny625/physics-game-engine-api/releases/latest/download/PhysicsGame-Linux.tar.gz) | `PhysicsGame` |
+| [Windows · x64 (ZIP)](https://github.com/Danny625/slingshot-engine/releases/latest/download/PhysicsGame-Windows.zip) | `PhysicsGame.exe` |
+| [macOS · Apple silicon (ZIP)](https://github.com/Danny625/slingshot-engine/releases/latest/download/PhysicsGame-macOS.zip) | `PhysicsGame.app` |
+| [Linux · x64 (tar.gz)](https://github.com/Danny625/slingshot-engine/releases/latest/download/PhysicsGame-Linux.tar.gz) | `PhysicsGame` |
 
 Extract the whole archive and keep its files together. On Windows, right-click the ZIP and choose **Extract All**. On a Mac, double-click the ZIP, then drag the app to **Applications**. On Linux, use your file manager’s **Extract** command.
 
-Windows and macOS may warn or block launch because these builds lack a paid signing certificate and Apple notarization. Linux requires a compatible desktop environment. To update, extract the [latest release](https://github.com/Danny625/physics-game-engine-api/releases/latest) into a fresh folder. Your levels and scores stay in your user profile.
+Windows and macOS may warn or block launch because these builds lack a paid signing certificate and Apple notarization. Linux requires a compatible desktop environment. To update, extract the [latest release](https://github.com/Danny625/slingshot-engine/releases/latest) into a fresh folder. Your levels and scores stay in your user profile.
+
+## 🍿 Demo
+
+[![30-second gameplay demo showing a shot in Level 5, building Triple Stack and winning a ranked run](docs/demo/preview.gif)](https://raw.githubusercontent.com/Danny625/slingshot-engine/main/docs/demo/physics-game.mp4)
+
+[Download the full-resolution video](https://raw.githubusercontent.com/Danny625/slingshot-engine/main/docs/demo/physics-game.mp4) · MP4 · 30 seconds · 1.6 MB
+
+Watch **Triple Stack** go from a personal draft to a published level. One blue bird splits into three and clears the level for **1,600 points**. Recorded in v1.0.0 with scripted controls and a local Community server. The names and scores are demo data.
+
+## 📸 Screenshots
+
+| Gameplay · Level 5 | Builder · Triple Stack |
+|:---:|:---:|
+| [![Aiming a shot at three towers in Level 5](docs/screenshots/gameplay.png)](docs/screenshots/gameplay.png) | [![Arranging blocks and targets in Builder](docs/screenshots/builder-mode.png)](docs/screenshots/builder-mode.png) |
+| **Community · Published levels** | **Leaderboard · Ranked scores** |
+| [![Community level browser listing Triple Stack first](docs/screenshots/community.png)](docs/screenshots/community.png) | [![Triple Stack leaderboard with four completed runs](docs/screenshots/leaderboard.png)](docs/screenshots/leaderboard.png) |
 
 ## Contents
 
@@ -36,27 +52,8 @@ Windows and macOS may warn or block launch because these builds lack a paid sign
 - [Design Decisions](#-design-decisions)
 - [What I Learned](#-what-i-learned)
 - [Future Improvements](#-future-improvements)
+- [Packaging](#-packaging)
 - [Asset Credits](#-asset-credits)
-
-## 🍿 Demo
-
-[![Angry Birds Physics Engine Demo](https://img.youtube.com/vi/O0r57TcT31w/maxresdefault.jpg)](https://www.youtube.com/watch?v=O0r57TcT31w)
-
-> The video and screenshots show an earlier build. The updated desktop client also supports personal drafts and community play.
-
-## 📸 Screenshots
-
-### Gameplay
-
-![Gameplay screenshot](docs/screenshots/gameplay.png)
-
-### Builder Mode
-
-![Builder mode screenshot](docs/screenshots/builder-mode.png)
-
-### Saved Levels / High Scores
-
-![Saved levels or high scores](docs/screenshots/saves-or-highscores.png)
 
 ## 🚀 Quick Start
 
@@ -65,8 +62,8 @@ These instructions are for running from source. For desktop builds see [Desktop 
 Use Python 3.14. Clone the repository and open the project folder.
 
 ```bash
-git clone https://github.com/Danny625/physics-game-engine-api.git
-cd physics-game-engine-api
+git clone https://github.com/Danny625/slingshot-engine.git
+cd slingshot-engine
 ```
 
 On Windows, double-click `play_game.bat` to set up and launch the game. Use `play_game.bat update` only when you want to refresh dependencies. For isolated screenshots, use `play_screenshot_mode.bat`.
@@ -291,7 +288,6 @@ The server binds a player name and snapshot to a token. A database row lock lets
 
 ## 💭 Future Improvements
 
-- Add an updated gameplay GIF
 - Add more regression tests for edge-case physics interactions
 - Add level metadata such as description, difficulty, and tags
 
