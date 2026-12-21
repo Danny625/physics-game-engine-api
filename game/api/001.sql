@@ -3,6 +3,11 @@ CREATE TABLE IF NOT EXISTS published (
     name text NOT NULL, author text NOT NULL, layout jsonb NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now()
 );
+-- Older levels get a full grace period because past plays weren't tracked.
+ALTER TABLE published ADD COLUMN IF NOT EXISTS last_played_at timestamptz NOT NULL DEFAULT now();
+ALTER TABLE published ADD COLUMN IF NOT EXISTS publisher_key bytea;
+CREATE INDEX IF NOT EXISTS layout_hash ON published USING hash (layout);
+
 CREATE TABLE IF NOT EXISTS attempts (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     token text UNIQUE NOT NULL,

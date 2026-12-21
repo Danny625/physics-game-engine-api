@@ -144,7 +144,7 @@ Save creates a new draft. Replace updates the selected draft. A rename keeps its
 
 ### 🌐 FastAPI Backend
 
-Publishing creates a snapshot. Later edits stay on your computer. Republishing creates a new public ID and leaderboard.
+Publishing creates a snapshot. Later edits stay on your computer. Publishing a changed layout creates a new public ID and leaderboard.
 
 ```text
 GET /health
@@ -174,7 +174,11 @@ Each public level keeps its **eight highest winning runs**. You can earn multipl
 
 You can keep the suggested title and player name without typing. After saving, click **View My Levels** to find the draft. Use **Back** or Esc to return, and the page buttons or arrow keys to browse longer lists.
 
-Published titles and display names are public. The game accepts up to 20 characters for a display name and 28 for a title. Use letters, digits, spaces or simple punctuation. Publishing requires 1–20 birds, 1–40 pigs and at most 100 blocks. Save edits locally first. Each publication gets a new ID and an empty leaderboard. Retrying publication after a lost response can create another copy.
+Published titles and display names are public. The game accepts up to 20 characters for a display name and 28 for a title. Use letters, digits, spaces or simple punctuation. Publishing requires 1–20 birds, 1–40 pigs and at most 100 blocks. Save edits locally first. Each publication gets a new ID and an empty leaderboard. If a response is lost, check Community before retrying.
+
+**Publishing limits.** Each IP address can publish three levels per day, resetting at midnight UTC. Only successful uploads count. An identical layout already in Community cannot be published again under a different name.
+
+**Community capacity.** Below 450 levels, nothing expires. At 450 or more, each successful publication replaces at most one level, choosing the least recently played level inactive for over 30 days. Its leaderboard goes with it. Starting a ranked run resets that level’s timer. At 500 levels with no eligible replacement, publishing pauses until a spot opens. Local drafts stay on your device.
 
 The [community API](https://physics-game-danny625.onrender.com/health) runs on Render Free and may sleep between visits. Community shows an animated wait with a 90-second socket timeout. **Cancel** or Esc returns immediately and ignores late replies. Requests already sent may finish on the server. **Retry** or T retries failures, including the same score token while the result stays open. There is no background sync, health check at launch or automatic keepalive.
 
@@ -249,7 +253,7 @@ with httpx.Client(base_url="http://127.0.0.1:8000", timeout=90) as c:
     print(c.get(f"/leaderboard/{key}").json())
 ```
 
-See /docs for pagination and schemas. Send JSON with Content-Length up to 32 KiB. Writes are limited to 60 per minute per client IP per process. Sessions expire after two hours. Starting a run prunes expired unfinished attempts. Keep tokens out of logs.
+See /docs for pagination and schemas. Send JSON with Content-Length up to 32 KiB. Writes are limited to 60 per minute per client IP per process. On Render, the API uses the visitor IP forwarded by the edge proxy. Elsewhere it uses the ASGI client address. Players sharing a public IP share a quota. PostgreSQL stores a daily hash of the address and clears older hashes on the next successful publish. Sessions expire after two hours. Starting a run prunes expired unfinished attempts. Keep tokens out of logs.
 
 ## 💾 Runtime Data
 

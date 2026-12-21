@@ -162,3 +162,27 @@ def test_display_name_survives_restart(tmp_path):
     ui.name_input = "  Alex  "
     ui._apply_name()
     assert ui.player == Library(path, None).player_name() == "Alex"
+
+
+@pytest.mark.parametrize(
+    "code,headers,message",
+    [
+        (409, {}, "already in Community"),
+        (429, {"Retry-After": "600"}, "midnight UTC"),
+        (429, {}, "minute"),
+        (507, {}, "Community is full"),
+    ],
+)
+def test_publication_errors(monkeypatch, code, headers, message):
+    def reject(path, body):
+        raise community.HTTPError(path, code, "Rejected", headers, None)
+
+    monkeypatch.setattr(community, "request", reject)
+    worker = community.Worker()
+    worker.send("/levels", {}, lambda _: pytest.fail("Publish should fail"))
+    deadline = time.monotonic() + 3
+    while worker.pending:
+        worker.poll()
+        assert time.monotonic() < deadline
+        time.sleep(0.001)
+    assert message in worker.message
