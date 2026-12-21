@@ -54,7 +54,7 @@ from angrybirds.community import Run, Worker
 class PygameClient:
     def __init__(self, library=None) -> None:
         pygame.init()
-        pygame.display.set_caption("Angry Birds - Physics Sandbox")
+        pygame.display.set_caption("Slingshot")
         self.screen = pygame.display.set_mode((WINDOW_WIDTH, WINDOW_HEIGHT))
         self.clock = pygame.time.Clock()
         self.micro_font = pygame.font.SysFont("arial", 18)
@@ -728,11 +728,7 @@ class PygameClient:
     def _draw_home(self) -> None:
         self._draw_home_shell()
 
-        if "title" in self.assets:
-            title_rect = self.assets["title"].get_rect(center=(330, 210))
-            self.screen.blit(self.assets["title"], title_rect)
-        else:
-            self._blit_text("Angry Birds", self.large_font, WHITE, (330, 210))
+        self._blit_text("Slingshot", self.large_font, WHITE, (330, 210))
 
         self._blit_text(
             "Physics Sandbox Edition",

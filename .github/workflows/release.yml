@@ -22,7 +22,7 @@ jobs:
           CLEARED: ${{ vars.DESKTOP_ASSETS_CLEARED }}
         run: |
           if [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$CLEARED" == true ]]; then
-            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Physics Game $GITHUB_REF_NAME" \
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Slingshot $GITHUB_REF_NAME" \
               --notes "Download the archive for your computer and extract it completely. Open PhysicsGame inside. These builds are unsigned. No Python installation is required."
             echo "publish=true" >> "$GITHUB_OUTPUT"
           else

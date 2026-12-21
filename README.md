@@ -1,6 +1,6 @@
-# 🐦 Physics Game Engine + Level Sharing API
+# Slingshot — 2D Physics Engine & Community Platform
 
-A local-first 2D physics game upgraded from an Angry Birds-inspired class project into a more complete Python software engineering project.
+Slingshot started as a CMU class project. I built the physics engine in Python and added a level editor, offline saves, and a FastAPI backend for sharing levels and competing on leaderboards.
 
 Play five built-in levels, build your own, and track personal bests offline. The optional **Community** menu shares a copy of a saved level and gives it a separate leaderboard. Press **C** to browse the [live service](https://physics-game-danny625.onrender.com/levels) or **M** to play a personal level.
 
@@ -10,13 +10,13 @@ Play five built-in levels, build your own, and track personal bests offline. The
 
 | Download for your computer | Open after extracting |
 |---|---|
-| [Windows · x64 (ZIP)](https://github.com/Danny625/physics-game-engine-api/releases/latest/download/PhysicsGame-Windows.zip) | `PhysicsGame.exe` |
-| [macOS · Apple silicon (ZIP)](https://github.com/Danny625/physics-game-engine-api/releases/latest/download/PhysicsGame-macOS.zip) | `PhysicsGame.app` |
-| [Linux · x64 (tar.gz)](https://github.com/Danny625/physics-game-engine-api/releases/latest/download/PhysicsGame-Linux.tar.gz) | `PhysicsGame` |
+| [Windows · x64 (ZIP)](https://github.com/Danny625/slingshot-engine/releases/latest/download/PhysicsGame-Windows.zip) | `PhysicsGame.exe` |
+| [macOS · Apple silicon (ZIP)](https://github.com/Danny625/slingshot-engine/releases/latest/download/PhysicsGame-macOS.zip) | `PhysicsGame.app` |
+| [Linux · x64 (tar.gz)](https://github.com/Danny625/slingshot-engine/releases/latest/download/PhysicsGame-Linux.tar.gz) | `PhysicsGame` |
 
 Extract the whole archive and keep its files together. On Windows, right-click the ZIP and choose **Extract All**. On a Mac, double-click the ZIP, then drag the app to **Applications**. On Linux, use your file manager’s **Extract** command.
 
-Windows and macOS may warn or block launch because these builds lack a paid signing certificate and Apple notarization. Linux requires a compatible desktop environment. To update, extract the [latest release](https://github.com/Danny625/physics-game-engine-api/releases/latest) into a fresh folder. Your levels and scores stay in your user profile.
+Windows and macOS may warn or block launch because these builds lack a paid signing certificate and Apple notarization. Linux requires a compatible desktop environment. To update, extract the [latest release](https://github.com/Danny625/slingshot-engine/releases/latest) into a fresh folder. Your levels and scores stay in your user profile.
 
 ## Contents
 
@@ -40,7 +40,7 @@ Windows and macOS may warn or block launch because these builds lack a paid sign
 
 ## 🍿 Demo
 
-[![Angry Birds Physics Engine Demo](https://img.youtube.com/vi/O0r57TcT31w/maxresdefault.jpg)](https://www.youtube.com/watch?v=O0r57TcT31w)
+[![Slingshot early gameplay demo](https://img.youtube.com/vi/O0r57TcT31w/maxresdefault.jpg)](https://www.youtube.com/watch?v=O0r57TcT31w)
 
 > The video and screenshots show an earlier build. The updated desktop client also supports personal drafts and community play.
 
@@ -65,8 +65,8 @@ These instructions are for running from source. For desktop builds see [Desktop 
 Use Python 3.14. Clone the repository and open the project folder.
 
 ```bash
-git clone https://github.com/Danny625/physics-game-engine-api.git
-cd physics-game-engine-api
+git clone https://github.com/Danny625/slingshot-engine.git
+cd slingshot-engine
 ```
 
 On Windows, double-click `play_game.bat` to set up and launch the game. Use `play_game.bat update` only when you want to refresh dependencies. For isolated screenshots, use `play_screenshot_mode.bat`.
