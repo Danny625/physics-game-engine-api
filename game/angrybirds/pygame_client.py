@@ -90,7 +90,7 @@ class PygameClient:
         self.library = library or Library()
         self.engine = GameEngine(self.library.levels(False))
         self.worker = Worker()
-        self.player = "Player"
+        self.player = self.library.player_name()
         self.name_input = ""
         self.rows = []
         self.community_rows = []
@@ -413,6 +413,7 @@ class PygameClient:
     def _apply_name(self):
         if self.name_input.strip():
             self.player = self.name_input.strip()
+            self.library.set_player_name(self.player)
             self.dialog = None
 
     def _retry(self):
@@ -546,7 +547,10 @@ class PygameClient:
             self.worker.send(
                 "/scores",
                 {"token": run.token, "score": score},
-                lambda _: self._set_status_message("Ranked score saved", frames=600),
+                lambda result: self._set_status_message(
+                    "Top 8 run!" if result.get("ranked", True) else "Outside the top 8",
+                    frames=600,
+                ),
             )
         elif run.mode == "local" and self.library.record(run.key, score):
             self._set_status_message(f"New best for {state.level_name}: {score}")
@@ -719,7 +723,7 @@ class PygameClient:
             self._button("Change name", (1140, 86 + shift, 194, 54), self._rename)
         subtitle = {
             "personal": "Saved on this device   ·   Publish a copy to share it",
-            "community": f"Playing as {self.player}   ·   Win a ranked run to join the leaderboard",
+            "community": f"Playing as {self.player}   ·   Top 8 runs per level",
             "story": "Choose a level   ·   Beat your personal best",
             "load": "Open a saved level in the editor",
         }[mode]
@@ -1252,7 +1256,7 @@ class PygameClient:
             detail = self.worker.message
             actions.append(("Retry", self._retry, ACCENT_GOLD))
         elif self.attempt.mode == "community" and state.won:
-            detail = "Ranked score saved"
+            detail = self.status_message or "Score submitted"
             row = dict(id=self.attempt.key, name=state.level_name)
             actions.append(("Leaderboard", partial(self._board, row), ACCENT_GOLD))
         self._blit_text(

@@ -1,6 +1,7 @@
 """Offline library. A layout and its personal best change in one transaction."""
 
 import json
+import random
 import sqlite3
 import warnings
 from pathlib import Path
@@ -30,6 +31,7 @@ class Library:
         self.db.executescript("""
         CREATE TABLE IF NOT EXISTS levels(id TEXT PRIMARY KEY,name TEXT,layout TEXT,personal INTEGER);
         CREATE TABLE IF NOT EXISTS best(id TEXT PRIMARY KEY REFERENCES levels ON DELETE CASCADE,score INTEGER);
+        CREATE TABLE IF NOT EXISTS profile(singleton INTEGER PRIMARY KEY CHECK(singleton=1), name TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS imported(source TEXT PRIMARY KEY);
         """)
         with self.db:
@@ -40,6 +42,20 @@ class Library:
                 )
             if legacy:
                 self.import_old(legacy)
+
+    def player_name(self):
+        row = self.db.execute("SELECT name FROM profile").fetchone()
+        if row:
+            return row[0]
+        color = random.choice(("Blue", "Red", "Gold", "Silver", "Green", "Amber", "Ruby", "Jade"))
+        bird = random.choice(("Falcon", "Owl", "Swift", "Hawk", "Finch", "Robin", "Raven", "Eagle"))
+        name = f"{color}{bird}{random.randint(10, 99)}"
+        self.set_player_name(name)
+        return name
+
+    def set_player_name(self, name):
+        with self.db:
+            self.db.execute("INSERT OR REPLACE INTO profile VALUES (1, ?)", (name,))
 
     def import_old(self, root):
         # Read only. Originals remain the backup, even for an overridden home.

@@ -168,6 +168,10 @@ Choose **Play** for the five built-in levels or **My Levels** for a saved draft.
 | My Levels | Play, Edit, Delete or Publish a copy. Review the title and public name before confirming. | 1–5 select, Enter play, P publish |
 | Community | Click Leaderboard to see scores or Play ranked to compete. | 1–5 select, L leaderboard, Enter play |
 
+The game suggests a name like **BlueFalcon42** and remembers it locally. Click **Change name** to choose another. Past runs keep the name used when you played.
+
+Each public level keeps its **eight highest winning runs**. You can earn multiple spots, even with the same name. Ties favor the earlier start. Scores outside the top eight are discarded. Your offline personal bests are separate.
+
 You can keep the suggested title and player name without typing. After saving, click **View My Levels** to find the draft. Use **Back** or Esc to return, and the page buttons or arrow keys to browse longer lists.
 
 Published titles and display names are public. The game accepts up to 20 characters for a display name and 28 for a title. Use letters, digits, spaces or simple punctuation. Publishing requires 1–20 birds, 1–40 pigs and at most 100 blocks. Save edits locally first. Each publication gets a new ID and an empty leaderboard. Retrying publication after a lost response can create another copy.
@@ -273,7 +277,7 @@ The Pygame game can run on its own, while the FastAPI backend demonstrates REST 
 
 ### What does a session prove?
 
-The server binds a player name and snapshot to a token. A database row lock lets the same score retry safely and rejects a different score for a completed run. Ties favor earlier session IDs. Names are unverified and a client can fabricate a score. The server does not replay the physics.
+The server binds a player name and snapshot to a token. Finishes are serialized per level. A retained score can be retried with the same token. Changing its score returns 409. Once a run drops off the board its token returns 404. Names are unverified and a client can fabricate a score. The server does not replay the physics.
 
 ## 📚 What I Learned
 
