@@ -6,17 +6,17 @@ Play five built-in levels, build your own, and track personal bests offline. The
 
 ## 📥 Desktop downloads
 
-[GitHub Releases](https://github.com/Danny625/physics-game-engine-api/releases) · Public downloads are pending artwork clearance. The automatic **Source code** archives require Python.
+**Download, extract, and play.** No Python, terminal, or installer required.
 
-When a desktop release is available, extract the entire archive before opening the game. Keep the files together. No Python, terminal, or installer is needed for these builds.
+| Download for your computer | Open after extracting |
+|---|---|
+| [Windows · x64 (ZIP)](https://github.com/Danny625/physics-game-engine-api/releases/latest/download/PhysicsGame-Windows.zip) | `PhysicsGame.exe` |
+| [macOS · Apple silicon (ZIP)](https://github.com/Danny625/physics-game-engine-api/releases/latest/download/PhysicsGame-macOS.zip) | `PhysicsGame.app` |
+| [Linux · x64 (tar.gz)](https://github.com/Danny625/physics-game-engine-api/releases/latest/download/PhysicsGame-Linux.tar.gz) | `PhysicsGame` |
 
-| Computer | Release file | Open |
-|---|---|---|
-| Mac with Apple silicon | `PhysicsGame-macOS.zip` | PhysicsGame.app |
-| Windows x64 | `PhysicsGame-Windows.zip` | PhysicsGame.exe |
-| Linux x64 | `PhysicsGame-Linux.tar.gz` | PhysicsGame |
+Extract the whole archive and keep its files together. On Windows, right-click the ZIP and choose **Extract All**. On a Mac, double-click the ZIP, then drag the app to **Applications**. On Linux, use your file manager’s **Extract** command.
 
-These builds have no paid signing certificate or notarization. macOS and Windows may warn or block launch. Linux requires a desktop environment and compatible system libraries. To update, extract the new version into a fresh folder. Saves stay in your user profile.
+Windows and macOS may warn or block launch because these builds lack a paid signing certificate and Apple notarization. Linux requires a compatible desktop environment. To update, extract the [latest release](https://github.com/Danny625/physics-game-engine-api/releases/latest) into a fresh folder. Your levels and scores stay in your user profile.
 
 ## Contents
 
