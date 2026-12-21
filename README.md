@@ -4,6 +4,20 @@ A local-first 2D physics game upgraded from an Angry Birds-inspired class projec
 
 Play five built-in levels, build your own, and track personal bests offline. The optional **Community** menu shares a copy of a saved level and gives it a separate leaderboard. Press **C** to browse the [live service](https://physics-game-danny625.onrender.com/levels) or **M** to play a personal level.
 
+## 📥 Desktop downloads
+
+[GitHub Releases](https://github.com/Danny625/physics-game-engine-api/releases) · Public downloads are pending artwork clearance. The automatic **Source code** archives require Python.
+
+When a desktop release is available, extract the entire archive before opening the game. Keep the files together. No Python, terminal, or installer is needed for these builds.
+
+| Computer | Release file | Open |
+|---|---|---|
+| Mac with Apple silicon | `PhysicsGame-macOS.zip` | PhysicsGame.app |
+| Windows x64 | `PhysicsGame-Windows.zip` | PhysicsGame.exe |
+| Linux x64 | `PhysicsGame-Linux.tar.gz` | PhysicsGame |
+
+These builds have no paid signing certificate or notarization. macOS and Windows may warn or block launch. Linux requires a desktop environment and compatible system libraries. To update, extract the new version into a fresh folder. Saves stay in your user profile.
+
 ## Contents
 
 - [Demo](#-demo)
@@ -45,6 +59,8 @@ Play five built-in levels, build your own, and track personal bests offline. The
 ![Saved levels or high scores](docs/screenshots/saves-or-highscores.png)
 
 ## 🚀 Quick Start
+
+These instructions are for running from source. For desktop builds see [Desktop downloads](#-desktop-downloads).
 
 Use Python 3.14. Clone the repository and open the project folder.
 
@@ -278,6 +294,12 @@ The server binds a player name and snapshot to a token. A database row lock lets
 - Add an updated gameplay GIF
 - Add more regression tests for edge-case physics interactions
 - Add level metadata such as description, difficulty, and tags
+
+## 📦 Packaging
+
+The [desktop workflow](.github/workflows/release.yml) runs only on version tags. A release candidate such as `v1.0.0-rc.1` builds and tests the extracted apps without uploading them. Stable tags such as `v1.0.0` publish all three archives together through GitHub Releases only when the repository variable `DESKTOP_ASSETS_CLEARED` is `true`. Set it only after confirming distribution permissions for every bundled asset. See [Rovio’s fan content policy](https://www.rovio.com/rovio-fan-content-policy/) and the credits below.
+
+To reproduce a build locally, install `player.txt` and `pyinstaller==6.22.3` in an isolated Python 3.14 environment and run `python packaging/build.py` from the root. The result in `dist/` targets the build computer. The smoke test `python packaging/check.py PATH_TO_EXECUTABLE` uses a temporary profile and reads the public API without creating levels or scores.
 
 ## 🎨 Asset Credits
 

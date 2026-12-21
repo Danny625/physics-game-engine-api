@@ -1,0 +1,82 @@
+name: Desktop release
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    if: github.event.repository.private == false
+    permissions:
+      contents: write
+    outputs:
+      publish: ${{ steps.release.outputs.publish }}
+    steps:
+      - id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          CLEARED: ${{ vars.DESKTOP_ASSETS_CLEARED }}
+        run: |
+          if [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$CLEARED" == true ]]; then
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Physics Game $GITHUB_REF_NAME" \
+              --notes "Download the archive for your computer and extract it completely. Open PhysicsGame inside. These builds are unsigned. No Python installation is required."
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Test only. No binaries will be uploaded." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  package:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - run: python -m pip install -r player.txt pyinstaller==6.22.3
+      - run: python packaging/build.py
+      - if: runner.os == 'macOS'
+        run: |
+          ditto -c -k --keepParent dist/PhysicsGame.app PhysicsGame-macOS.zip
+          ditto -x -k PhysicsGame-macOS.zip unpacked
+          python packaging/check.py unpacked/PhysicsGame.app/Contents/MacOS/PhysicsGame
+      - if: runner.os == 'Windows'
+        run: |
+          Compress-Archive -Path dist/PhysicsGame -DestinationPath PhysicsGame-Windows.zip
+          Expand-Archive PhysicsGame-Windows.zip -DestinationPath unpacked
+          python packaging/check.py unpacked/PhysicsGame/PhysicsGame.exe
+      - if: runner.os == 'Linux'
+        run: |
+          tar -C dist -czf PhysicsGame-Linux.tar.gz PhysicsGame
+          mkdir unpacked
+          tar -C unpacked -xzf PhysicsGame-Linux.tar.gz
+          python packaging/check.py unpacked/PhysicsGame/PhysicsGame
+      - if: needs.prepare.outputs.publish == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" PhysicsGame-* --clobber
+
+  publish:
+    needs: [prepare, package]
+    if: needs.prepare.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release edit "$GITHUB_REF_NAME" --draft=false --latest
