@@ -92,6 +92,8 @@ def test_menu_and_retry(tmp_path, monkeypatch):
     press(ui, pygame.K_r)
     wait(ui)
     assert ui.attempt.token == "4"
+    press(ui, 27)
+    assert ui.mode == "community" and ui.attempt is None
     press(ui, 27, 49)
     assert not ui.attempt.token
 

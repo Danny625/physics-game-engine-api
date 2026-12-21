@@ -1,61 +1,85 @@
 from __future__ import annotations
 
 from typing import Optional
+from functools import partial
 
 import pygame
 
 from angrybirds.constants import (
     ACCENT_GOLD,
     ASSET_DIR,
-    BIRD_RESET_CENTER,
-    BUILDER_PLAY_CENTER,
-    BUILDER_RESET_CENTER,
     BUTTON_FILL,
-    BUTTON_HIGHLIGHT,
-    BUTTON_TEXT,
     DARK_TEXT,
     FLOOR_GREEN,
     FPS,
     FLOOR_Y,
     GRID_LINE,
-    HOME_BUTTON_CENTER,
-    HOME_MENU_BUTTON_HEIGHT,
-    HOME_MENU_BUTTON_WIDTH,
-    HOME_MENU_GAP,
-    HOME_MENU_TOP,
     INIT_BIRD_X,
     INIT_BIRD_Y,
     PANEL_DARK,
     PANEL_FILL,
-    PANEL_OUTLINE,
     PANEL_SOFT,
-    PALETTE_BOX_SIZE,
     PALETTE_CENTERS,
-    SKY_BLUE,
     SPRITE_SIZES,
     SPRITE_PATHS,
-    SUCCESS_GREEN,
     TEXT_MUTED,
     TILE_SIZE,
     TRAJECTORY_BLUE,
-    UNDO_BUTTON_CENTER,
-    WARNING_RED,
     WHITE,
     WINDOW_HEIGHT,
     WINDOW_WIDTH,
 )
-from angrybirds.engine import GameEngine, distance
+from angrybirds.engine import GameEngine
 from angrybirds.levels import level_from_dict
-from angrybirds.models import GameState, LevelSpec
 from angrybirds.scores import Library, layout
 from angrybirds.community import Run, Worker
+
+# Sprite, label and corresponding engine menu or item key.
+PALETTE = {
+    "main": [
+        ("bird_red", "Birds", "birds"),
+        ("pig", "Pigs", "pigs"),
+        ("box_wood", "Blocks", "blocks"),
+    ],
+    "birds": [
+        ("bird_" + name, name.title(), name)
+        for name in ("red", "yellow", "blue", "eagle")
+    ],
+    "pigs": [("pig", "Pig", "pig1")],
+    "blocks": [
+        ("box_wood", "Boxes", "boxes"),
+        ("wheel_wood", "Wheels", "wheels"),
+        ("column_wood", "Columns", "columns"),
+    ],
+    "boxes": [("box_wood", "Wood", "wood_box"), ("box_stone", "Stone", "stone_box")],
+    "columns": [
+        ("column_wood", "Wood", "wood_column"),
+        ("column_stone", "Stone", "stone_column"),
+    ],
+    "wheels": [
+        ("wheel_wood", "Wood", "wood_wheel"),
+        ("wheel_stone", "Stone", "stone_wheel"),
+    ],
+}
+
+PAGE_SIZE = 5
+GREEN = (32, 122, 82)
+RED = (174, 58, 63)
 
 
 class PygameClient:
     def __init__(self, library=None) -> None:
         pygame.init()
         pygame.display.set_caption("Angry Birds - Physics Sandbox")
-        self.screen = pygame.display.set_mode((WINDOW_WIDTH, WINDOW_HEIGHT))
+        width, height = pygame.display.get_desktop_sizes()[0]
+        small = width < WINDOW_WIDTH or height < WINDOW_HEIGHT + 50
+        flags = (
+            pygame.SCALED | pygame.RESIZABLE
+            if small and pygame.display.get_driver() != "dummy"
+            else 0
+        )
+        self.screen = pygame.display.set_mode((WINDOW_WIDTH, WINDOW_HEIGHT), flags)
+        self.button_font = pygame.font.SysFont("arial", 21, bold=True)
         self.clock = pygame.time.Clock()
         self.micro_font = pygame.font.SysFont("arial", 18)
         self.tiny_font = pygame.font.SysFont("arial", 20)
@@ -69,23 +93,19 @@ class PygameClient:
         self.player = "Player"
         self.name_input = ""
         self.rows = []
+        self.community_rows = []
+        self.more = False
         self.page = 0
         self.draft = None
         self.attempt = None
         self.finished = False
         self.assets = self._load_assets()
-        self._leave()
+        self.buttons = []
+        self.origin = ("home", 0)
+        self.draft_name = ""
         self.running = True
-        self.show_help_overlay = False
-        self.show_builder_load_menu = False
-        self.builder_load_entries: list[tuple[str, LevelSpec]] = []
-        self.builder_load_page = 0
-        self.show_save_dialog = False
-        self.save_dialog_mode = "new"
-        self.save_dialog_text = ""
         self.status_message = ""
-        self.status_message_frames = 0
-        self.home_buttons = self._build_home_buttons()
+        self._leave()
 
     def _load_assets(self) -> dict[str, pygame.Surface]:
         assets: dict[str, pygame.Surface] = {}
@@ -108,7 +128,7 @@ class PygameClient:
                 assets["background"], (WINDOW_WIDTH, WINDOW_HEIGHT)
             )
         if "title" in assets:
-            assets["title"] = pygame.transform.smoothscale(assets["title"], (560, 188))
+            assets["title"] = pygame.transform.smoothscale(assets["title"], (670, 225))
         if "home_button" in assets:
             assets["home_button"] = pygame.transform.smoothscale(
                 assets["home_button"], (60, 60)
@@ -129,35 +149,6 @@ class PygameClient:
         blue_surface.blit(brighten, (0, 0), special_flags=pygame.BLEND_RGBA_ADD)
         return blue_surface
 
-    def _build_home_buttons(self) -> list[tuple[str, pygame.Rect, str, str]]:
-        subtitles = {
-            "level1": "Warm-up build and basic materials",
-            "level2": "Tall stacks and falling columns",
-            "level3": "Rolling hazards and timing shots",
-            "level4": "Mixed materials with tighter windows",
-            "level5": "Longer siege with layered defenses",
-        }
-        buttons: list[tuple[str, pygame.Rect, str, str]] = []
-        ordered_ids = sorted(self.engine.levels)
-        for index, level_id in enumerate(ordered_ids):
-            rect = pygame.Rect(0, 0, HOME_MENU_BUTTON_WIDTH, HOME_MENU_BUTTON_HEIGHT)
-            rect.center = (1010, HOME_MENU_TOP + index * HOME_MENU_GAP)
-            buttons.append(
-                (
-                    level_id,
-                    rect,
-                    self.engine.levels[level_id].name,
-                    subtitles.get(level_id, "Story level"),
-                )
-            )
-
-        builder_rect = pygame.Rect(0, 0, HOME_MENU_BUTTON_WIDTH, HOME_MENU_BUTTON_HEIGHT)
-        builder_rect.center = (1010, HOME_MENU_TOP + len(ordered_ids) * HOME_MENU_GAP)
-        buttons.append(
-            ("builder", builder_rect, "Builder Mode", "Sandbox, playtest, and iterate")
-        )
-        return buttons
-
     def run(self) -> None:
         while self.running:
             self._handle_events()
@@ -165,8 +156,9 @@ class PygameClient:
                 self._leave()
                 break
             self.worker.poll()
-            if self.mode == "level" or (
-                self.mode == "builder" and self.engine.state.builder_playing
+            if not self.dialog and (
+                self.mode == "level"
+                or (self.mode == "builder" and self.engine.state.builder_playing)
             ):
                 self.engine.tick()
                 self._record_completed_score()
@@ -182,6 +174,7 @@ class PygameClient:
             if event.type == pygame.QUIT:
                 self.running = False
             elif event.type == pygame.KEYDOWN:
+                self.buttons.clear()
                 self._handle_keydown(event)
             elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                 self._handle_mouse_down(*event.pos)
@@ -194,11 +187,45 @@ class PygameClient:
         self.worker.cancel()
         self.mode = "home"
         self.attempt = None
-        self.show_help_overlay = False
-        self.show_builder_load_menu = False
-        self.show_save_dialog = False
+        self.dialog = None
+        self.status_message_frames = 0
+
+    def _back(self):
+        if self.dialog:
+            self.dialog = None
+        elif self.mode == "builder" and self.engine.state.builder_playing:
+            self.engine.restore_builder_editor()
+        elif self.mode == "builder" and self._dirty():
+            self.dialog = "discard"
+        elif self.mode == "load":
+            self.mode = "builder"
+        elif self.mode in (
+            "level",
+            "builder",
+            "starting",
+            "board",
+            "published",
+            "publishing",
+        ):
+            self._return_to_list()
+        else:
+            self._leave()
+
+    def _return_to_list(self):
+        mode, page = self.origin
+        self._leave()
+        if mode == "board":
+            self.mode = "board"
+            self.origin = ("community", page)
+        elif mode == "community":
+            self.mode = "community"
+            self.page = page
+            self._listed(self.community_rows)
+        elif mode in ("personal", "story"):
+            self._browse(mode, page)
 
     def _start_level(self, key):
+        self.origin = (self.mode, 0)
         self._play(self.engine.levels[key], Run("local", key))
 
     def _play(self, level, attempt):
@@ -208,15 +235,20 @@ class PygameClient:
         self.mode = "level"
         self.attempt = attempt
         self.finished = False
-        self.status_message_frames = 0
 
     def _replay(self):
-        if self.attempt.mode == "community":
+        if self.mode == "builder":
+            self.engine.restart_builder_play()
+        elif self.attempt.mode == "community":
             self._ranked(self.attempt.key)
         else:
             self._play(self.active_level, self.attempt)
 
     def _ranked(self, key):
+        if self.mode == "board":
+            self.origin = ("board", self.page)
+        elif self.mode != "level" or self.origin[0] != "board":
+            self.origin = ("community", self.page)
         self._leave()
         self.mode = "starting"
 
@@ -229,148 +261,279 @@ class PygameClient:
 
         self.worker.send(f"/levels/{key}/sessions", {"player": self.player}, ready)
 
-    def _browse(self, mode, page=0):
+    def _board(self, row):
+        self.origin = ("community", self.page)
         self._leave()
+        self.mode = "board"
+        self.selected = row
+        self.rows = []
+        self.worker.send(f"/leaderboard/{row['id']}?limit=8", None, self._listed)
+
+    def _browse(self, mode, page=0):
+        if mode != "load":
+            self._leave()
+        self.dialog = None
         self.mode = mode
         self.page = max(0, page)
         self.rows = []
-        start = self.page * 8
-        if mode == "personal":
-            self.rows = list(self.library.levels().values())[start : start + 8]
+        self.more = False
+        start = self.page * PAGE_SIZE
+        if mode == "community":
+            self.worker.send(
+                f"/levels?limit={PAGE_SIZE+1}&offset={start}", None, self._listed
+            )
         else:
-            self.worker.send(f"/levels?limit=8&offset={start}", None, self._listed)
+            levels = self.engine.levels if mode == "story" else self.library.levels()
+            self.page = min(self.page, max(0, (len(levels) - 1) // PAGE_SIZE))
+            self._listed(list(levels.values())[self.page * PAGE_SIZE :])
 
     def _listed(self, rows):
-        self.rows = rows
+        if self.mode == "community":
+            self.community_rows = rows
+        self.more = len(rows) > PAGE_SIZE
+        self.rows = rows if self.mode == "board" else rows[:PAGE_SIZE]
 
-    def _menu_key(self, event):
-        key = event.key
-        if key == pygame.K_ESCAPE:
-            self._leave()
-        elif self.mode == "name":
-            if key == pygame.K_RETURN and self.name_input.strip():
-                self.player = self.name_input.strip()
-                self._leave()
-            elif key == pygame.K_BACKSPACE:
-                self.name_input = self.name_input[:-1]
-            elif event.unicode.isprintable() and len(self.name_input) < 20:
-                self.name_input += event.unicode
-        elif key == pygame.K_t and self.worker.failed:
-            self.worker.send(*self.worker.failed)
-        elif self.worker.pending:
+    def _select(self, row, action):
+        self.dialog = None
+        self.selected = row
+        if action == "delete":
+            self.dialog = "delete"
+        elif action == "edit":
+            if self.mode == "load" and self._dirty():
+                self.dialog = "load_confirm"
+            else:
+                self._start_builder(row)
+        elif action == "publish":
+            self.dialog = "confirm"
+        elif action == "board":
+            self._board(row)
+        elif self.mode == "story":
+            self._start_level(row.level_id)
+        elif self.mode == "community":
+            self._ranked(str(row["id"]))
+        else:
+            if not row.birds or not row.pigs:
+                self.dialog = "incomplete"
+                return
+            self.origin = ("personal", self.page)
+            self._play(row, Run("local", row.level_id))
+
+    def _delete(self):
+        self.library.delete(self.selected.level_id)
+        if self.draft == self.selected.level_id:
+            self.draft = None
+            self.draft_name = ""
+        self._browse(self.mode, self.page)
+
+    def _publish(self):
+        level = self.selected
+        if not level.birds or not level.pigs:
+            self.dialog = "incomplete"
             return
-        elif self.mode in ("personal", "community"):
-            if key == pygame.K_LEFT or (key == pygame.K_RIGHT and len(self.rows) == 8):
-                self._browse(
-                    self.mode, self.page + (1 if key == pygame.K_RIGHT else -1)
-                )
-            elif 0 <= key - pygame.K_1 < len(self.rows):
-                self.selected = self.rows[key - pygame.K_1]
-                self.mode = "draft" if self.mode == "personal" else "public"
-        elif self.mode == "draft":
-            level = self.selected
-            if key == pygame.K_RETURN:
-                self._play(level, Run("local", level.level_id))
-            elif key == pygame.K_p:
-                self.mode = "confirm"
-        elif self.mode == "confirm" and key == pygame.K_RETURN:
-            level = self.selected
+        self.origin = ("personal", self.page)
+        self._leave()
+        self.mode = "publishing"
 
-            def published(data):
-                self.mode = "published"
-                self.published_id = data["id"]
+        def published(data):
+            self.mode = "published"
+            self.published_id = data["id"]
 
-            self.worker.send(
-                "/levels",
-                {"name": level.name, "author": self.player, "layout": layout(level)},
-                published,
-            )
-        elif self.mode == "public":
-            identity = self.selected["id"]
-            if key == pygame.K_RETURN:
-                self._ranked(str(identity))
-            elif key == pygame.K_l:
-                self.mode = "board"
-                self.rows = []
-                self.worker.send(f"/leaderboard/{identity}?limit=8", None, self._listed)
-
-    def _draw_menu(self):
-        pygame.draw.rect(
-            self.screen, PANEL_DARK, (190, 90, 1120, 720), border_radius=25
+        self.worker.send(
+            "/levels",
+            {"name": level.name, "author": self.player, "layout": layout(level)},
+            published,
         )
-        mode = self.mode
-        title = {
-            "personal": "Play my levels",
-            "community": "Community",
-            "draft": "Personal draft",
-            "public": "Community level",
-            "confirm": "Publish a public copy?",
-            "published": "Published",
-            "starting": "Ranked run",
-            "name": "Display name",
-            "board": "Top scores",
-        }[mode]
-        self._blit_text(title, self.large_font, ACCENT_GOLD, (750, 165))
-        lines = []
-        if mode == "community" and self.worker.pending:
-            return
-        if mode in ("personal", "community"):
-            lines = [
-                f"Page {self.page+1}    |    1–8 select    |    Left / Right change page"
-            ]
-            for i, row in enumerate(self.rows, 1):
-                detail = (
-                    f"{row.name}    Best {self.library.best(row.level_id)}"
-                    if mode == "personal"
-                    else f"#{row['id']}    {row['name']}    by {row['author']}"
-                )
-                lines.append(f"{i}     {detail}")
-        elif mode == "draft":
-            lines = [self.selected.name, "Enter   Play locally       P   Publish..."]
-        elif mode == "confirm":
-            lines = [
-                f"{self.selected.name} by {self.player}",
-                "Enter publishes this saved layout with a new leaderboard.",
-                "A retry after a lost reply may create another copy.",
-            ]
-        elif mode == "published":
-            lines = [
-                f"{self.selected.name}    Public #{self.published_id}",
-                "Open Community to compete.",
-            ]
-        elif mode == "public":
-            lines = [
-                self.selected["name"],
-                f"Enter   Ranked as {self.player}       L   Leaderboard",
-            ]
-        elif mode == "board":
-            lines = [self.selected["name"]] + [
-                f"{r['rank']}.    {r['player']}     {r['score']}" for r in self.rows
-            ]
-        elif mode == "name":
-            lines = [
-                self.name_input + "_",
-                "Backspace edits    Enter keeps this name for this launch",
-            ]
-        if (
-            mode in ("board", "personal", "community")
-            and not self.rows
-            and not self.worker.message
-        ):
-            lines.append("Nothing here yet")
-        for i, line in enumerate(lines):
-            self._blit_text(line, self.small_font, WHITE, (750, 250 + i * 51))
-        self._blit_text("Esc   Home", self.small_font, ACCENT_GOLD, (750, 755))
 
-    def _start_builder(self) -> None:
+    def _start_builder(self, level=None):
+        if self.mode != "load":
+            self.origin = (self.mode, self.page)
+        self._leave()
         self.engine.start_builder()
+        self.draft = None
+        if level:
+            self.draft = level.level_id
+            self.engine.edit(level)
+        self.saved = level is not None
+        self.draft_name = level.name if level else ""
+        self.baseline = layout(self.engine.export_builder_level())
         self.mode = "builder"
         self.attempt = Run("playtest", "builder")
-        self.draft = None
-        self.show_help_overlay = False
-        self.show_builder_load_menu = False
-        self.show_save_dialog = False
+
+    def _dirty(self):
+        return layout(self.engine.export_builder_level()) != self.baseline
+
+    def _playtest(self):
+        state = self.engine.state
+        if not state.birds_waiting or not state.pigs:
+            self._set_status_message("Add a bird and a pig to playtest.")
+            return
         self.status_message_frames = 0
+        self.engine.begin_builder_play()
+
+    def _open_save_dialog(self, mode="new"):
+        levels = self.library.levels()
+        self.dialog = "save"
+        self.save_dialog_mode = mode
+        if self.draft in levels:
+            self.save_dialog_text = levels[self.draft].name
+        else:
+            names = {level.name for level in levels.values()}
+            number = len(levels) + 1
+            while f"Builder Level {number:02d}" in names:
+                number += 1
+            self.save_dialog_text = f"Builder Level {number:02d}"
+        self.replace_text = True
+
+    def _commit_save_dialog(self, mode=None):
+        name = self.save_dialog_text.strip() or "Untitled Builder Level"
+        level = self.engine.export_builder_level(name=name)
+        replace = (mode or self.save_dialog_mode) == "replace"
+        self.draft = self.library.save(level, self.draft if replace else None)
+        self.draft_name = name
+        self.saved = True
+        self.baseline = layout(level)
+        if self.origin[0] == "personal":
+            self.origin = (
+                "personal",
+                list(self.library.levels()).index(self.draft) // PAGE_SIZE,
+            )
+        self.dialog = None
+        self.status_message_frames = 0
+
+    def _my_levels(self):
+        self._browse(
+            "personal", list(self.library.levels()).index(self.draft) // PAGE_SIZE
+        )
+
+    def _rename(self):
+        self.dialog = "name"
+        self.name_input = self.player
+        self.replace_text = True
+
+    def _apply_name(self):
+        if self.name_input.strip():
+            self.player = self.name_input.strip()
+            self.dialog = None
+
+    def _retry(self):
+        if self.worker.failed:
+            self.worker.send(*self.worker.failed)
+
+    def _type(self, event):
+        naming = self.dialog == "name"
+        field = "name_input" if naming else "save_dialog_text"
+        text = getattr(self, field)
+        if event.key == pygame.K_RETURN:
+            if naming:
+                self._apply_name()
+            else:
+                self._commit_save_dialog()
+            return
+        if event.key == pygame.K_BACKSPACE:
+            text = "" if self.replace_text else text[:-1]
+        elif event.unicode and event.unicode.isprintable():
+            if self.replace_text:
+                text = ""
+            if len(text) < (20 if naming else 28):
+                text += event.unicode
+        else:
+            return
+        self.replace_text = False
+        setattr(self, field, text)
+
+    def _handle_keydown(self, event):
+        key = event.key
+        if key == pygame.K_ESCAPE:
+            if self.mode == "home" and not self.dialog:
+                self.running = False
+            else:
+                self._back()
+            return
+        if self.dialog:
+            if self.dialog in ("save", "name"):
+                self._type(event)
+            elif self.dialog == "help" and key == pygame.K_h:
+                self._back()
+            elif self.dialog == "confirm" and key == pygame.K_RETURN:
+                self._publish()
+            elif self.dialog == "details":
+                if key == pygame.K_RETURN:
+                    self._select(self.selected, "play")
+                elif key == pygame.K_p and self.mode == "personal":
+                    self._select(self.selected, "publish")
+                elif key == pygame.K_l and self.mode == "community":
+                    self._board(self.selected)
+            return
+        if key == pygame.K_t and self.worker.failed:
+            self._retry()
+            return
+        index = key - pygame.K_1
+        if self.mode == "home":
+            if 0 <= index < len(self.engine.levels):
+                self._start_level(sorted(self.engine.levels)[index])
+            elif key == pygame.K_m:
+                self._browse("personal")
+            elif key == pygame.K_c:
+                self._browse("community")
+            elif key == pygame.K_b:
+                self._start_builder()
+            elif key == pygame.K_n:
+                self._rename()
+        elif self.mode in ("personal", "community", "story", "load"):
+            if key == pygame.K_LEFT and self.page:
+                self._browse(self.mode, self.page - 1)
+            elif key == pygame.K_RIGHT and self.more:
+                self._browse(self.mode, self.page + 1)
+            elif self.mode == "load" and key == pygame.K_l:
+                self._back()
+            elif 0 <= index < len(self.rows):
+                self.selected = self.rows[index]
+                if self.mode == "load":
+                    self._select(self.selected, "edit")
+                elif self.mode == "story":
+                    self._select(self.selected, "play")
+                else:
+                    self.dialog = "details"
+        elif self.mode in ("level", "builder"):
+            if key == pygame.K_h:
+                self.dialog = "help"
+            elif self.mode == "builder" and not self.engine.state.builder_playing:
+                if key == pygame.K_p:
+                    self._playtest()
+                elif key == pygame.K_s:
+                    self._open_save_dialog()
+                elif key == pygame.K_l:
+                    self._browse("load")
+            elif key == pygame.K_SPACE:
+                self.engine.activate_ability()
+            elif key == pygame.K_r:
+                self._replay()
+            elif key == pygame.K_e and self.mode == "builder":
+                self._back()
+
+    def _handle_mouse_down(self, mouse_x, mouse_y):
+        # Hit regions are registered alongside their labels as each screen draws.
+        if self.mode == "builder":
+            self.engine.set_builder_mouse(mouse_x, mouse_y)
+        for label, rect, action in self.buttons:
+            if rect.collidepoint(mouse_x, mouse_y):
+                self.buttons.clear()
+                if action:
+                    action()
+                    if self.mode == "builder" and not self.engine.state.builder_playing:
+                        self.saved = not self._dirty()
+                return
+        if self.dialog or self.mode not in ("level", "builder"):
+            return
+        state = self.engine.state
+        if state.won or state.lost:
+            return
+        if self.mode == "builder" and not state.builder_playing:
+            return
+        if state.flying:
+            self.engine.activate_ability()
+        else:
+            self.engine.begin_drag(mouse_x, mouse_y)
 
     def _record_completed_score(self) -> None:
         state = self.engine.state
@@ -388,203 +551,9 @@ class PygameClient:
         elif run.mode == "local" and self.library.record(run.key, score):
             self._set_status_message(f"New best for {state.level_name}: {score}")
 
-    def _open_builder_load_menu(self) -> None:
-        self._refresh_builder_load_entries()
-        if not self.builder_load_entries:
-            self._set_status_message("No saved builder levels yet. Use Save first.")
-            return
-        self._clamp_builder_load_page()
-        self.show_builder_load_menu = True
-
-    def _open_save_dialog(self, mode: str) -> None:
-        self.save_dialog_mode = mode
-        if mode == "replace" and self.draft is not None:
-            self.save_dialog_text = self.engine.export_builder_level().name
-            for save_path, level in list(self.library.levels().items()):
-                if save_path == self.draft:
-                    self.save_dialog_text = level.name
-                    break
-        else:
-            slot_number = len(self.library.levels()) + 1
-            self.save_dialog_text = f"Builder Level {slot_number:02d}"
-        self.show_save_dialog = True
-        self.show_builder_load_menu = False
-
-    def _handle_save_dialog_keydown(self, event: pygame.event.Event) -> None:
-        if event.key == pygame.K_ESCAPE:
-            self.show_save_dialog = False
-            return
-        if event.key == pygame.K_RETURN:
-            self._commit_save_dialog()
-            return
-        if event.key == pygame.K_BACKSPACE:
-            self.save_dialog_text = self.save_dialog_text[:-1]
-            return
-        if event.unicode and len(self.save_dialog_text) < 28:
-            if event.unicode.isprintable():
-                self.save_dialog_text += event.unicode
-
-    def _commit_save_dialog(self) -> None:
-        level_name = self.save_dialog_text.strip() or "Untitled Builder Level"
-        level = self.engine.export_builder_level(name=level_name)
-        self.draft = self.library.save(
-            level, self.draft if self.save_dialog_mode == "replace" else None
-        )
-        self.show_save_dialog = False
-        self._set_status_message(f"Saved {level_name}")
-
-    def _handle_hud_button_click(self, mouse_x: int, mouse_y: int) -> bool:
-        for action, _label, rect, _color in self._hud_button_specs():
-            if not rect.collidepoint(mouse_x, mouse_y):
-                continue
-            if action == "replace" and self.draft is None:
-                self._set_status_message("Load a saved level before replacing it.")
-                return True
-            if action == "menu":
-                self._leave()
-                self.status_message_frames = 0
-            elif action == "help":
-                self.show_help_overlay = not self.show_help_overlay
-            elif action == "replay":
-                if self.engine.state.builder_playing:
-                    self.engine.restart_builder_play()
-                else:
-                    self._replay()
-            elif action == "edit":
-                self.engine.restore_builder_editor()
-            elif action == "save":
-                self._open_save_dialog("new")
-            elif action == "replace":
-                self._open_save_dialog("replace")
-            elif action == "load":
-                self._open_builder_load_menu()
-            return True
-        return False
-
-    def _handle_keydown(self, event: pygame.event.Event) -> None:
-        if self.mode not in ("level", "builder", "home"):
-            self._menu_key(event)
-            return
-        if self.mode == "level" and event.key == pygame.K_t and self.worker.failed:
-            self.worker.send(*self.worker.failed)
-            return
-        if self.show_save_dialog:
-            self._handle_save_dialog_keydown(event)
-            return
-
-        if self.show_builder_load_menu:
-            if event.key == pygame.K_ESCAPE or event.key == pygame.K_l:
-                self.show_builder_load_menu = False
-                return
-            if event.key == pygame.K_LEFT:
-                self.builder_load_page = max(0, self.builder_load_page - 1)
-                return
-            if event.key == pygame.K_RIGHT:
-                self.builder_load_page = min(
-                    self._builder_load_page_count() - 1,
-                    self.builder_load_page + 1,
-                )
-                return
-            if event.unicode in "123456789" and event.unicode:
-                visible_index = int(event.unicode) - 1
-                if not 0 <= visible_index < 6:
-                    return
-                index = self._builder_load_visible_start() + visible_index
-                if 0 <= index < len(self.builder_load_entries):
-                    self._load_saved_builder_entry(index)
-                return
-
-        if event.key == pygame.K_ESCAPE:
-            self.show_help_overlay = False
-            self.show_builder_load_menu = False
-            self.show_save_dialog = False
-            if self.mode in {"level", "builder"}:
-                self._leave()
-            else:
-                self.running = False
-            return
-
-        if event.key == pygame.K_h and self.mode in {"level", "builder"}:
-            self.show_help_overlay = not self.show_help_overlay
-            return
-
-        if self.mode == "home":
-            if event.unicode in "123456789" and event.unicode:
-                index = int(event.unicode) - 1
-                ordered_ids = sorted(self.engine.levels)
-                if 0 <= index < len(ordered_ids):
-                    self._start_level(ordered_ids[index])
-            elif event.key == pygame.K_m:
-                self._browse("personal")
-            elif event.key == pygame.K_c:
-                self._browse("community")
-            elif event.key == pygame.K_n:
-                self.name_input = self.player
-                self.mode = "name"
-            elif event.key == pygame.K_b:
-                self._start_builder()
-            return
-
-        if self.mode == "level":
-            if event.key == pygame.K_r:
-                self._replay()
-            elif event.key == pygame.K_SPACE:
-                self.engine.activate_ability()
-            return
-
-        if self.mode == "builder":
-            if event.key == pygame.K_SPACE and self.engine.state.builder_playing:
-                self.engine.activate_ability()
-            elif event.key == pygame.K_p and not self.engine.state.builder_playing:
-                self.engine.begin_builder_play()
-            elif event.key == pygame.K_r and self.engine.state.builder_playing:
-                self.engine.restart_builder_play()
-            elif event.key == pygame.K_e and self.engine.state.builder_playing:
-                self.engine.restore_builder_editor()
-            elif event.key == pygame.K_s and not self.engine.state.builder_playing:
-                self._open_save_dialog("new")
-            elif event.key == pygame.K_l and not self.engine.state.builder_playing:
-                self._open_builder_load_menu()
-
-    def _handle_mouse_down(self, mouse_x: int, mouse_y: int) -> None:
-        if self.show_save_dialog:
-            self._handle_save_dialog_mouse_down(mouse_x, mouse_y)
-            return
-
-        if self.show_builder_load_menu:
-            self._handle_builder_load_menu_mouse_down(mouse_x, mouse_y)
-            return
-
-        if self.mode == "home":
-            for level_id, rect, _title, _subtitle in self.home_buttons:
-                if rect.collidepoint(mouse_x, mouse_y):
-                    if level_id == "builder":
-                        self._start_builder()
-                    else:
-                        self._start_level(level_id)
-                    return
-            return
-
-        if self.mode not in ("level", "builder"):
-            return
-        if self._handle_hud_button_click(mouse_x, mouse_y):
-            return
-
-        if distance(mouse_x, mouse_y, *HOME_BUTTON_CENTER) <= 30:
-            self._leave()
-            self.status_message_frames = 0
-            return
-
-        if self.mode == "level":
-            self.engine.begin_drag(mouse_x, mouse_y)
-            return
-
-        if self.engine.state.builder_playing:
-            self.engine.begin_drag(mouse_x, mouse_y)
-        else:
-            self._handle_builder_editor_mouse_down(mouse_x, mouse_y)
-
     def _handle_mouse_motion(self, mouse_x: int, mouse_y: int) -> None:
+        if self.dialog:
+            return
         if self.mode == "level":
             if self.engine.state.dragging:
                 self.engine.update_drag(mouse_x, mouse_y)
@@ -596,6 +565,8 @@ class PygameClient:
                 self.engine.update_drag(mouse_x, mouse_y)
 
     def _handle_mouse_up(self, mouse_x: int, mouse_y: int) -> None:
+        if self.dialog:
+            return
         if self.mode == "level":
             self.engine.release_bird()
             return
@@ -604,220 +575,546 @@ class PygameClient:
             if self.engine.state.builder_playing:
                 self.engine.release_bird()
             elif self.engine.state.dragging_palette_item:
-                self.engine.place_builder_item(
+                if not self.engine.place_builder_item(
                     self.engine.state.dragging_palette_item, mouse_x, mouse_y
-                )
+                ):
+                    self._set_status_message("Place items above the grass.")
                 self.engine.finish_palette_drag()
+                self.saved = not self._dirty()
 
-    def _handle_builder_editor_mouse_down(self, mouse_x: int, mouse_y: int) -> None:
-        self.engine.set_builder_mouse(mouse_x, mouse_y)
-        reset_rect, clear_birds_rect, play_rect = self._builder_action_rects()
+    def _panel(self, rect, color=PANEL_DARK):
+        rect = pygame.Rect(rect)
+        pygame.draw.rect(self.screen, (28, 42, 68), rect.move(0, 5), border_radius=24)
+        pygame.draw.rect(self.screen, color, rect, border_radius=24)
+        pygame.draw.rect(self.screen, WHITE, rect, 2, border_radius=24)
 
-        if reset_rect.collidepoint(mouse_x, mouse_y):
-            self.engine.clear_builder_world()
-            return
-        if clear_birds_rect.collidepoint(mouse_x, mouse_y):
-            self.engine.clear_builder_birds()
-            return
-        if play_rect.collidepoint(mouse_x, mouse_y):
-            self.engine.begin_builder_play()
-            return
-        if distance(mouse_x, mouse_y, *UNDO_BUTTON_CENTER) <= 30:
-            self.engine.pop_builder_menu()
-            return
+    def _button(self, label, rect, action, color=BUTTON_FILL):
+        rect = pygame.Rect(rect)
+        self.buttons.append((label, rect, action))
+        hover = action and rect.collidepoint(pygame.mouse.get_pos())
+        if not action:
+            color = (173, 185, 201)
+        elif hover:
+            color = pygame.Color(*color).lerp(WHITE, 0.15)
+        pygame.draw.rect(self.screen, color, rect, border_radius=12)
+        if hover:
+            pygame.draw.rect(
+                self.screen,
+                PANEL_DARK if color[0] > 225 else WHITE,
+                rect,
+                2,
+                border_radius=12,
+            )
+        ink = PANEL_DARK if color[0] > 220 or not action else WHITE
+        self._blit_text(label, self.button_font, ink, rect.center)
 
-        menu = self.engine.state.builder_menu
-        palette_rects = self._palette_rects()
+    def _fit(self, text, width, font):
+        if font.size(text)[0] <= width:
+            return text
+        while text and font.size(text + "...")[0] > width:
+            text = text[:-1]
+        return text + "..."
 
-        if menu == "main":
-            if palette_rects[0].collidepoint(mouse_x, mouse_y):
-                self.engine.push_builder_menu("birds")
-            elif palette_rects[1].collidepoint(mouse_x, mouse_y):
-                self.engine.push_builder_menu("pigs")
-            elif palette_rects[2].collidepoint(mouse_x, mouse_y):
-                self.engine.push_builder_menu("blocks")
-            return
-
-        if menu == "blocks":
-            if palette_rects[0].collidepoint(mouse_x, mouse_y):
-                self.engine.push_builder_menu("boxes")
-            elif palette_rects[1].collidepoint(mouse_x, mouse_y):
-                self.engine.push_builder_menu("wheels")
-            elif palette_rects[2].collidepoint(mouse_x, mouse_y):
-                self.engine.push_builder_menu("columns")
-            return
-
-        if menu == "birds":
-            if distance(mouse_x, mouse_y, *BIRD_RESET_CENTER) <= 15:
-                self.engine.clear_builder_birds()
-                self._set_status_message("Cleared bird queue")
-                return
-            if palette_rects[0].collidepoint(mouse_x, mouse_y):
-                self.engine.add_builder_bird("red")
-            elif palette_rects[1].collidepoint(mouse_x, mouse_y):
-                self.engine.add_builder_bird("yellow")
-            elif palette_rects[2].collidepoint(mouse_x, mouse_y):
-                self.engine.add_builder_bird("blue")
-            elif palette_rects[3].collidepoint(mouse_x, mouse_y):
-                self.engine.add_builder_bird("eagle")
-            return
-
-        if menu == "pigs" and palette_rects[0].collidepoint(mouse_x, mouse_y):
-            self.engine.begin_palette_drag("pig1")
-            return
-
-        if menu == "boxes":
-            if palette_rects[0].collidepoint(mouse_x, mouse_y):
-                self.engine.begin_palette_drag("wood_box")
-            elif palette_rects[1].collidepoint(mouse_x, mouse_y):
-                self.engine.begin_palette_drag("stone_box")
-            return
-
-        if menu == "wheels":
-            if palette_rects[0].collidepoint(mouse_x, mouse_y):
-                self.engine.begin_palette_drag("wood_wheel")
-            elif palette_rects[1].collidepoint(mouse_x, mouse_y):
-                self.engine.begin_palette_drag("stone_wheel")
-            return
-
-        if menu == "columns":
-            if palette_rects[0].collidepoint(mouse_x, mouse_y):
-                self.engine.begin_palette_drag("wood_column")
-            elif palette_rects[1].collidepoint(mouse_x, mouse_y):
-                self.engine.begin_palette_drag("stone_column")
-
-    def _draw(self) -> None:
+    def _draw(self):
+        self.buttons.clear()
         if "background" in self.assets:
             self.screen.blit(self.assets["background"], (0, 0))
         else:
-            self.screen.fill(SKY_BLUE)
-
+            self.screen.fill(PANEL_FILL)
         if self.mode == "home":
             self._draw_home()
         elif self.mode in ("level", "builder"):
             self._draw_game()
+        elif self.worker.pending or self.worker.failed:
+            self._draw_request()
+        elif self.mode == "published":
+            self._message(
+                "Published!",
+                f"{self.selected.name}   ·   Public level #{self.published_id}",
+                [
+                    ("My Levels", self._back),
+                    ("Community", partial(self._browse, "community"), ACCENT_GOLD),
+                ],
+            )
+        elif self.mode == "board":
+            self._draw_board()
         else:
-            self._draw_menu()
-        if self.worker.pending and self.mode == "community":
-            self._blit_text(
-                "Connecting to Community", self.medium_font, WHITE, (750, 385)
+            self._draw_browser()
+        if self.dialog:
+            self._draw_dialog()
+
+    def _draw_home(self):
+        self._draw_sprite("title", 750, 172)
+        self._panel((244, 310, 1012, 438))
+        entries = [
+            (
+                "Play",
+                "Five built-in levels",
+                "bird_red",
+                partial(self._browse, "story"),
+            ),
+            ("Level Builder", "Create a new level", "box_wood", self._start_builder),
+            (
+                "My Levels",
+                "Play, edit or publish",
+                "bird_blue",
+                partial(self._browse, "personal"),
+            ),
+            (
+                "Community",
+                "Ranked play and scores",
+                "pig",
+                partial(self._browse, "community"),
+            ),
+        ]
+        for i, (label, detail, sprite, action) in enumerate(entries):
+            x, y = 276 + (i % 2) * 484, 342 + (i // 2) * 148
+            r = pygame.Rect(x, y, 464, 128)
+            self.buttons.append((label, r, action))
+            hover = r.collidepoint(pygame.mouse.get_pos())
+            fill = ACCENT_GOLD if i == 0 else PANEL_SOFT
+            if hover:
+                fill = (255, 221, 126) if i == 0 else PANEL_FILL
+            pygame.draw.rect(self.screen, fill, r, border_radius=18)
+            self._draw_scaled_sprite(sprite, (x + 66, y + 64), (82, 82))
+            self._blit_text_left(label, self.medium_font, PANEL_DARK, (x + 126, y + 23))
+            self._blit_text_left(detail, self.small_font, PANEL_DARK, (x + 126, y + 70))
+        self._button("How to play", (276, 650, 185, 62), partial(self._open, "help"))
+        self._blit_text(
+            self._fit(f"Playing as {self.player}", 450, self.small_font),
+            self.small_font,
+            WHITE,
+            (750, 681),
+        )
+        self._button("Change name", (1014, 650, 210, 62), self._rename)
+
+    def _clear_field(self):
+        self.engine.clear_builder_world()
+        self.dialog = None
+
+    def _open(self, dialog):
+        self.dialog = dialog
+
+    def _draw_browser(self):
+        mode = self.mode
+        title = {
+            "personal": "My Levels",
+            "community": "Community",
+            "story": "Play",
+            "load": "Load a draft",
+        }[mode]
+        # Center shorter lists without leaving a full page of blank rows.
+        shift = 53 * (PAGE_SIZE - len(self.rows)) if self.rows else 72
+        self._panel((128, 54 + shift, 1244, 792 - 2 * shift))
+        self._button("Back", (164, 86 + shift, 126, 54), self._back)
+        self._blit_text(title, self.large_font, ACCENT_GOLD, (750, 112 + shift))
+        if mode == "personal" and self.rows:
+            self._button(
+                "New level",
+                (1154, 86 + shift, 180, 54),
+                self._start_builder,
+                ACCENT_GOLD,
+            )
+        elif mode == "community":
+            self._button("Change name", (1140, 86 + shift, 194, 54), self._rename)
+        subtitle = {
+            "personal": "Saved on this device   ·   Publish a copy to share it",
+            "community": f"Playing as {self.player}   ·   Win a ranked run to join the leaderboard",
+            "story": "Choose a level   ·   Beat your personal best",
+            "load": "Open a saved level in the editor",
+        }[mode]
+        self._blit_text(subtitle, self.small_font, PANEL_FILL, (750, 174 + shift))
+        if not self.rows:
+            online = mode == "community"
+            self._draw_scaled_sprite(
+                "pig" if online else "box_wood", (750, 345), (104, 104)
             )
             self._blit_text(
-                "The server may take a minute to wake up.",
+                "No published levels yet" if online else "No saved levels yet",
+                self.medium_font,
+                WHITE,
+                (750, 460),
+            )
+            hint = (
+                "Publish a saved draft from My Levels."
+                if online
+                else "Build a layout and choose Save to keep it here."
+            )
+            self._blit_text(hint, self.small_font, PANEL_FILL, (750, 514))
+            if mode == "load":
+                label, action = "Back to editor", self._back
+            elif online:
+                label, action = "Refresh", partial(self._browse, "community")
+            else:
+                label, action = "Level Builder", self._start_builder
+            self._button(label, (625, 570, 250, 60), action, ACCENT_GOLD)
+        for i, row in enumerate(self.rows):
+            y = 214 + shift + i * 106
+            rect = pygame.Rect(164, y, 1172, 94)
+            pygame.draw.rect(self.screen, PANEL_SOFT, rect, border_radius=16)
+            if mode == "community":
+                title = row["name"]
+                details = f"By {row['author']}    ·    #{row['id']}"
+                actions = [("Leaderboard", "board"), ("Play ranked", "play")]
+                badge = str(self.page * PAGE_SIZE + i + 1)
+            else:
+                title = row.name
+                details = f"{len(row.birds)} bird{'s' if len(row.birds)!=1 else ''}    ·    {len(row.pigs)} pig{'s' if len(row.pigs)!=1 else ''}    ·    Best {self.library.best(row.level_id):,}"
+                badge = str(self.page * PAGE_SIZE + i + 1)
+                if mode == "story":
+                    actions = [("Play", "play")]
+                elif mode == "load":
+                    actions = [("Delete", "delete"), ("Load", "edit")]
+                else:
+                    actions = [
+                        ("Delete", "delete"),
+                        ("Publish", "publish"),
+                        ("Edit", "edit"),
+                        ("Play", "play"),
+                    ]
+            pygame.draw.circle(self.screen, PANEL_FILL, (220, y + 47), 32)
+            self._blit_text(badge, self.hero_font, PANEL_DARK, (220, y + 47))
+            self._blit_text_left(
+                self._fit(title, 430 if mode == "personal" else 650, self.hero_font),
+                self.hero_font,
+                PANEL_DARK,
+                (275, y + 10),
+            )
+            self._blit_text_left(
+                self._fit(details, 435, self.tiny_font),
+                self.tiny_font,
+                TEXT_MUTED,
+                (275, y + 53),
+            )
+            x = 1314
+            for label, action in reversed(actions):
+                width = 186 if mode == "community" else 134
+                x -= width
+                color = {
+                    "play": GREEN,
+                    "edit": BUTTON_FILL,
+                    "delete": RED,
+                    "publish": ACCENT_GOLD,
+                }.get(action, BUTTON_FILL)
+                self._button(
+                    label,
+                    (x, y + 20, width, 54),
+                    partial(self._select, row, action),
+                    color,
+                )
+                x -= 12
+        if self.page or self.more:
+            self._button(
+                "Previous",
+                (164, 762 - shift, 154, 52),
+                partial(self._browse, mode, self.page - 1) if self.page else None,
+            )
+            self._blit_text(
+                f"Page {self.page+1}", self.small_font, WHITE, (750, 788 - shift)
+            )
+            self._button(
+                "Next",
+                (1182, 762 - shift, 154, 52),
+                partial(self._browse, mode, self.page + 1) if self.more else None,
+            )
+        elif self.rows:
+            hint = {
+                "story": "Drag back to aim. Release to launch.",
+                "personal": "Editing a draft never changes a published copy.",
+                "load": "Your original stays saved until you replace it.",
+                "community": "Display names are public and unverified.",
+            }[mode]
+            self._blit_text(hint, self.tiny_font, PANEL_FILL, (750, 787 - shift))
+
+    def _draw_board(self):
+        shift = 28 * (8 - max(3, len(self.rows)))
+        self._panel((295, 74 + shift, 910, 752 - 2 * shift))
+        self._button("Back", (332, 107 + shift, 125, 54), self._back)
+        self._blit_text(
+            "Leaderboard", self.medium_font, ACCENT_GOLD, (750, 134 + shift)
+        )
+        self._blit_text(
+            self._fit(self.selected["name"], 800, self.hero_font),
+            self.hero_font,
+            WHITE,
+            (750, 200 + shift),
+        )
+        if not self.rows:
+            self._blit_text(
+                "No scores yet. Be the first to finish!",
                 self.small_font,
                 PANEL_FILL,
-                (750, 445),
+                (750, 446),
             )
-            phase = pygame.time.get_ticks() // 160 % 5
-            for i in range(5):
-                pygame.draw.circle(
-                    self.screen,
-                    ACCENT_GOLD if i == phase else BUTTON_FILL,
-                    (682 + 34 * i, 515),
-                    9,
-                )
-            self._blit_text(
-                "Esc   Cancel and play offline", self.small_font, WHITE, (750, 600)
-            )
-        elif self.worker.message:
+        for i, row in enumerate(self.rows):
+            y = 254 + shift + i * 56
             pygame.draw.rect(
-                self.screen, PANEL_DARK, (335, 10, 830, 54), border_radius=14
+                self.screen,
+                ACCENT_GOLD if i == 0 else PANEL_SOFT,
+                (356, y, 788, 48),
+                border_radius=10,
             )
-            self._blit_text(self.worker.message, self.small_font, WHITE, (750, 37))
-
-    def _draw_home(self) -> None:
-        self._draw_home_shell()
-
-        if "title" in self.assets:
-            title_rect = self.assets["title"].get_rect(center=(330, 210))
-            self.screen.blit(self.assets["title"], title_rect)
-        else:
-            self._blit_text("Angry Birds", self.large_font, WHITE, (330, 210))
-
-        self._blit_text(
-            "Physics Sandbox Edition",
-            self.hero_font,
-            ACCENT_GOLD,
-            (300, 350),
-        )
-        intro_lines = [
-            "Arcade physics puzzle game with five handcrafted levels,",
-            "four bird types, and a built-in sandbox level builder.",
-            "Designed to feel polished, replayable, and easy to extend.",
-        ]
-        for index, line in enumerate(intro_lines):
+            self._blit_text(
+                str(row["rank"]), self.button_font, PANEL_DARK, (400, y + 24)
+            )
             self._blit_text_left(
-                line,
+                self._fit(row["player"], 472, self.small_font),
                 self.small_font,
-                PANEL_SOFT,
-                (110, 405 + index * 32),
+                PANEL_DARK,
+                (462, y + 10),
             )
-
-        home_lines = [
-            "Birds: Red standard, Yellow burst, Blue split, Eagle slam.",
-            "Builder mode: create layouts and instantly playtest them.",
-            "1–5   Play    B   Builder    M   My levels / Publish",
-            f"C   Community    N   Name ({self.player})",
-        ]
-        for index, line in enumerate(home_lines):
-            self._blit_text_left(
-                line,
-                self.tiny_font,
-                PANEL_SOFT,
-                (110, 520 + index * 34),
-            )
-
-        mouse_pos = pygame.mouse.get_pos()
-        for level_id, rect, title, subtitle in self.home_buttons:
-            hovered = rect.collidepoint(mouse_pos)
-            fill = BUTTON_HIGHLIGHT if hovered else BUTTON_FILL
-            shadow_rect = rect.move(0, 8)
-            pygame.draw.rect(self.screen, (17, 27, 48), shadow_rect, border_radius=22)
-            pygame.draw.rect(self.screen, fill, rect, border_radius=22)
-            pygame.draw.rect(self.screen, WHITE, rect, width=3, border_radius=22)
-            y_offset = -18 if level_id != "builder" else -10
             self._blit_text(
-                title,
+                f"{row['score']:,}", self.button_font, PANEL_DARK, (1050, y + 24)
+            )
+        self._button(
+            "Play ranked",
+            (619, 732 - shift, 262, 58),
+            partial(self._ranked, str(self.selected["id"])),
+            GREEN,
+        )
+
+    def _actions(self, actions, y):
+        width = 210
+        x = 750 - (len(actions) * (width + 16) - 16) // 2
+        for label, action, *colors in actions:
+            self._button(label, (x, y, width, 56), action, *colors)
+            x += width + 16
+
+    def _message(self, title, detail, actions):
+        self._panel((275, 266, 950, 368))
+        self._blit_text(
+            self._fit(title, 870, self.medium_font),
+            self.medium_font,
+            ACCENT_GOLD,
+            (750, 350),
+        )
+        self._blit_text(
+            self._fit(detail, 880, self.small_font), self.small_font, WHITE, (750, 438)
+        )
+        self._actions(actions, 526)
+
+    def _draw_request(self):
+        if self.worker.failed:
+            self._message(
+                (
+                    "Could not publish"
+                    if self.mode == "publishing"
+                    else "Connection problem"
+                ),
+                self.worker.message,
+                [("Back", self._back), ("Retry", self._retry, ACCENT_GOLD)],
+            )
+            return
+        text = {
+            "starting": "Starting ranked play",
+            "publishing": "Publishing level",
+            "board": "Loading scores",
+            "community": "Opening Community",
+        }[self.mode]
+        hint = "The server may take a minute to wake up."
+        if self.mode == "publishing":
+            hint = "Leaving this screen will not stop a publication already sent."
+        self._message(
+            text,
+            hint,
+            [("Cancel" if self.mode != "publishing" else "Back", self._back)],
+        )
+        for i in range(5):
+            active = pygame.time.get_ticks() // 160 % 5 == i
+            pygame.draw.circle(
+                self.screen,
+                ACCENT_GOLD if active else BUTTON_FILL,
+                (682 + 34 * i, 494),
+                8,
+            )
+
+    def _shade(self):
+        self.buttons.clear()
+        overlay = pygame.Surface(self.screen.get_size(), pygame.SRCALPHA)
+        overlay.fill((11, 22, 44, 158))
+        self.screen.blit(overlay, (0, 0))
+
+    def _draw_dialog(self):
+        self._shade()
+        cancel = ("Cancel", self._back)
+        if self.dialog in ("save", "name"):
+            saving = self.dialog == "save"
+            self._panel((308, 216, 884, 468))
+            self._blit_text(
+                "Save level" if saving else "Display name",
                 self.medium_font,
-                BUTTON_TEXT,
-                (rect.centerx, rect.centery + y_offset),
+                ACCENT_GOLD,
+                (750, 292),
+            )
+            hint = (
+                "Type a title or keep the suggested name."
+                if saving
+                else "This name appears on published levels and scores."
+            )
+            self._blit_text(hint, self.small_font, PANEL_FILL, (750, 353))
+            pygame.draw.rect(self.screen, WHITE, (380, 392, 740, 74), border_radius=12)
+            value = self.save_dialog_text if saving else self.name_input
+            input_font = (
+                self.hero_font
+                if self.hero_font.size(value)[0] <= 686
+                else self.small_font
+            )
+            if not self.replace_text and pygame.time.get_ticks() % 1000 < 600:
+                x = 405 + min(input_font.size(value)[0], 686)
+                pygame.draw.line(self.screen, PANEL_DARK, (x, 411), (x, 447), 2)
+            if self.replace_text:
+                pygame.draw.rect(
+                    self.screen,
+                    PANEL_FILL,
+                    (397, 407, min(700, input_font.size(value)[0] + 12), 44),
+                    border_radius=4,
+                )
+            self._blit_text_left(
+                self._fit(value, 686, input_font),
+                input_font,
+                PANEL_DARK,
+                (403, 413),
+            )
+            actions = [cancel]
+            if saving:
+                actions.append(
+                    ("Save new", partial(self._commit_save_dialog, "new"), GREEN)
+                )
+                if self.draft:
+                    actions.append(
+                        (
+                            "Replace",
+                            partial(self._commit_save_dialog, "replace"),
+                            ACCENT_GOLD,
+                        )
+                    )
+                    self._blit_text(
+                        "Replacing a changed layout resets its personal best.",
+                        self.tiny_font,
+                        PANEL_FILL,
+                        (750, 511),
+                    )
+            else:
+                actions.append(
+                    ("Done", self._apply_name if value.strip() else None, GREEN)
+                )
+            self._actions(actions, 568)
+        elif self.dialog == "clear_field":
+            self._message(
+                "Clear the field?",
+                "Remove all blocks and pigs. Your bird queue stays.",
+                [cancel, ("Clear field", self._clear_field, RED)],
+            )
+        elif self.dialog == "delete":
+            self._message(
+                "Delete this draft?",
+                f"{self.selected.name} and its personal best will be removed.",
+                [cancel, ("Delete", self._delete, RED)],
+            )
+        elif self.dialog == "confirm":
+            level = self.selected
+            self._panel((290, 234, 920, 432))
+            self._blit_text(
+                "Publish a public copy?", self.medium_font, ACCENT_GOLD, (750, 317)
             )
             self._blit_text(
-                subtitle, self.micro_font, PANEL_SOFT, (rect.centerx, rect.centery + 18)
+                self._fit(level.name, 810, self.hero_font),
+                self.hero_font,
+                WHITE,
+                (750, 380),
             )
-            if level_id != "builder":
-                best_score = self.library.best(level_id)
-                best_label = f"Best: {best_score}" if best_score else "Best: --"
-                self._blit_text(
-                    best_label,
-                    self.micro_font,
-                    ACCENT_GOLD,
-                    (rect.centerx, rect.centery + 44),
+            self._blit_text(f"By {self.player}", self.tiny_font, WHITE, (750, 421))
+            self._blit_text(
+                "Each copy gets a new leaderboard. Your draft stays on this device.",
+                self.small_font,
+                PANEL_FILL,
+                (750, 471),
+            )
+            self._actions([cancel, ("Publish", self._publish, GREEN)], 550)
+        elif self.dialog == "incomplete":
+            self._message(
+                "Finish this level first",
+                "Add at least one bird and one pig, then save the draft.",
+                [
+                    cancel,
+                    ("Edit", partial(self._start_builder, self.selected), ACCENT_GOLD),
+                ],
+            )
+        elif self.dialog == "load_confirm":
+            self._message(
+                "Load another draft?",
+                "Your unsaved changes will be lost.",
+                [
+                    cancel,
+                    (
+                        "Discard and load",
+                        partial(self._start_builder, self.selected),
+                        RED,
+                    ),
+                ],
+            )
+        elif self.dialog == "discard":
+            self._message(
+                "Leave without saving?",
+                "Changes since your last save will be lost.",
+                [
+                    cancel,
+                    ("Discard", self._return_to_list, RED),
+                    ("Save", self._open_save_dialog, GREEN),
+                ],
+            )
+        elif self.dialog == "details":
+            row = self.selected
+            online = self.mode == "community"
+            label, action = (
+                ("Leaderboard", "board") if online else ("Publish", "publish")
+            )
+            self._message(
+                row["name"] if online else row.name,
+                "Ranked play" if online else "Personal draft",
+                [
+                    ("Back", self._back),
+                    (label, partial(self._select, row, action)),
+                    ("Play", partial(self._select, row, "play"), GREEN),
+                ],
+            )
+        elif self.dialog == "help":
+            self._panel((276, 145, 948, 610))
+            self._blit_text("How to play", self.large_font, ACCENT_GOLD, (750, 228))
+            for i, (title, detail) in enumerate(
+                [
+                    ("Aim", "Drag back from the slingshot and release to launch."),
+                    (
+                        "Abilities",
+                        "Click during flight or press Space to use an ability.",
+                    ),
+                    (
+                        "Birds",
+                        "Red hits, yellow speeds up, blue splits and eagle dives.",
+                    ),
+                    (
+                        "Builder",
+                        "Pick birds, then drag pigs and blocks onto the field.",
+                    ),
+                    ("My Levels", "Play offline, edit a draft or publish a copy."),
+                    ("Community", "Play a published copy to earn a ranked score."),
+                ]
+            ):
+                self._blit_text_left(
+                    title, self.button_font, ACCENT_GOLD, (330, 309 + i * 54)
                 )
-
-    def _draw_home_shell(self) -> None:
-        hero_rect = pygame.Rect(60, 110, 660, 560)
-        button_panel = pygame.Rect(760, 70, 520, 820)
-        for rect in (hero_rect, button_panel):
-            panel = pygame.Surface((rect.width, rect.height), pygame.SRCALPHA)
-            panel.fill((24, 34, 57, 160))
-            self.screen.blit(panel, rect.topleft)
-            pygame.draw.rect(self.screen, WHITE, rect, width=2, border_radius=26)
-
-        badge_rect = pygame.Rect(90, 130, 195, 44)
-        pygame.draw.rect(self.screen, ACCENT_GOLD, badge_rect, border_radius=20)
-        self._blit_text("UPGRADED BUILD", self.small_font, PANEL_DARK, badge_rect.center)
+                self._blit_text_left(
+                    detail, self.small_font, WHITE, (523, 305 + i * 54)
+                )
+            self._actions([("Close", self._back, ACCENT_GOLD)], 650)
 
     def _draw_game(self) -> None:
         state = self.engine.state
-        pygame.draw.line(self.screen, FLOOR_GREEN, (0, FLOOR_Y), (WINDOW_WIDTH, FLOOR_Y), 4)
-        self._draw_grid()
-
-        if "home_button" in self.assets:
-            rect = self.assets["home_button"].get_rect(center=HOME_BUTTON_CENTER)
-            self.screen.blit(self.assets["home_button"], rect)
-
-        self._draw_game_hud(state)
+        pygame.draw.line(
+            self.screen, FLOOR_GREEN, (0, FLOOR_Y), (WINDOW_WIDTH, FLOOR_Y), 4
+        )
+        if self.mode == "builder" and not state.builder_playing:
+            self._draw_grid()
 
         if "sling" in self.assets:
             sling_rect = self.assets["sling"].get_rect(center=(200, 600))
@@ -849,180 +1146,122 @@ class PygameClient:
         for obj in state.objects:
             self._draw_sprite(obj.sprite_key, obj.x, obj.y, obj.angle)
 
+        self._draw_game_hud(state)
         if self.mode == "builder" and not state.builder_playing:
             self._draw_builder_editor()
+            if self.draft and self.saved and not self.status_message_frames:
+                self._button(
+                    "View My Levels",
+                    (546, 40, 236, 54),
+                    self._my_levels,
+                    ACCENT_GOLD,
+                )
+        if state.won or state.lost:
+            self._draw_overlay()
+        elif self.status_message_frames:
+            self._draw_status_message()
 
-        self._draw_overlay()
-        if self.show_help_overlay:
-            self._draw_help_overlay(state)
-        if self.show_builder_load_menu:
-            self._draw_builder_load_menu()
-        if self.show_save_dialog:
-            self._draw_save_dialog()
-        self._draw_status_message()
-
-    def _draw_game_hud(self, state: GameState) -> None:
-        score_rect = pygame.Rect(WINDOW_WIDTH - 385, 18, 345, 96)
-        control_rect = pygame.Rect(WINDOW_WIDTH - 520, 124, 480, 86)
-        queue_rect = pygame.Rect(108, 22, 360, 118)
-        for rect in (score_rect, control_rect, queue_rect):
-            panel = pygame.Surface((rect.width, rect.height), pygame.SRCALPHA)
-            panel.fill((246, 248, 255, 210))
-            self.screen.blit(panel, rect.topleft)
-            pygame.draw.rect(
-                self.screen, PANEL_OUTLINE, rect, width=2, border_radius=20
-            )
-
-        self._blit_text(
-            state.level_name,
-            self.medium_font,
-            PANEL_DARK,
-            (score_rect.centerx, score_rect.y + 28),
+    def _draw_game_hud(self, state):
+        editor = self.mode == "builder" and not state.builder_playing
+        self._panel((22, 20, 378, 112), PANEL_SOFT)
+        self._button("Back", (36, 49, 98, 52), self._back)
+        queue = state.birds_waiting
+        label = (
+            f"Next · {queue[0].display_name}"
+            if queue
+            else ("Bird queue" if editor else "No birds left")
         )
-        self._blit_text(
-            f"Score: {max(0, state.score)}",
-            self.small_font,
-            TEXT_MUTED,
-            (score_rect.centerx - 56, score_rect.y + 68),
-        )
-        if self.attempt.mode == "local":
-            best = self.library.best(state.level_id)
-            self._blit_text(
-                f"Best: {best}",
-                self.micro_font,
-                TEXT_MUTED,
-                (score_rect.centerx + 90, score_rect.y + 70),
-            )
-        self._draw_hud_buttons(control_rect)
-
-        next_bird = state.birds_waiting[0] if state.birds_waiting else None
-        next_label = (
-            f"Next Bird: {next_bird.display_name}"
-            if next_bird is not None
-            else "Next Bird: none"
-        )
-        self._blit_text(
-            next_label,
-            self.small_font,
-            PANEL_DARK,
-            (queue_rect.centerx, queue_rect.y + 24),
-        )
-
-        preview_x = queue_rect.x + 48
-        for index, bird in enumerate(state.birds_waiting[:4]):
+        if len(queue) > 4:
+            label = f"{len(queue)} birds queued"
+        self._blit_text(label, self.button_font, PANEL_DARK, (267, 46))
+        for i, bird in enumerate(queue[:4]):
             sprite, size = self._bird_preview_style(bird.bird_type)
-            self._draw_scaled_sprite(
-                sprite,
-                (preview_x + index * 72, queue_rect.y + 82),
-                size,
+            self._draw_scaled_sprite(sprite, (176 + 57 * i, 91), size)
+        if not queue and editor:
+            self._blit_text("Click Birds below", self.tiny_font, TEXT_MUTED, (267, 90))
+        title = state.level_name
+        if editor:
+            title = self.draft_name or "Level Builder"
+            actions = [("Save", self._open_save_dialog, GREEN)]
+            if self.draft:
+                actions.append(
+                    ("Replace", partial(self._open_save_dialog, "replace"), BUTTON_FILL)
+                )
+            actions.append(("Load", partial(self._browse, "load"), BUTTON_FILL))
+        else:
+            actions = [("Replay", self._replay, BUTTON_FILL)]
+            if state.builder_playing:
+                actions.append(("Edit", self._back, GREEN))
+            if state.birds_in_flight:
+                bird = state.birds_in_flight[-1]
+                if bird.bird_type != "red" and not bird.ability_used:
+                    actions.append(("Ability", self.engine.activate_ability, GREEN))
+        actions.append(("Help", partial(self._open, "help"), BUTTON_FILL))
+        self._panel((938, 20, 540, 124), PANEL_SOFT)
+        if editor:
+            self._blit_text(
+                self._fit(title, 496, self.hero_font),
+                self.hero_font,
+                PANEL_DARK,
+                (1208, 52),
             )
-
-    def _hud_button_specs(self) -> list[tuple[str, str, pygame.Rect, tuple[int, int, int]]]:
-        if self.mode == "level":
-            actions = [
-                ("replay", "Replay", BUTTON_FILL),
-                ("help", "Help", BUTTON_FILL),
-                ("menu", "Menu", WARNING_RED),
-            ]
-        elif self.engine.state.builder_playing:
-            actions = [
-                ("replay", "Replay", BUTTON_FILL),
-                ("edit", "Edit", SUCCESS_GREEN),
-                ("help", "Help", BUTTON_FILL),
-                ("menu", "Menu", WARNING_RED),
-            ]
         else:
-            actions = [
-                ("save", "Save", SUCCESS_GREEN),
-                ("replace", "Replace", BUTTON_FILL),
-                ("load", "Load", BUTTON_FILL),
-                ("help", "Help", BUTTON_FILL),
-                ("menu", "Menu", WARNING_RED),
-            ]
-
-        button_count = len(actions)
-        button_width = 82 if button_count == 5 else 102
-        gap = 8
-        total_width = button_count * button_width + (button_count - 1) * gap
-        start_x = WINDOW_WIDTH - 280 - total_width // 2
-        rects: list[tuple[str, str, pygame.Rect, tuple[int, int, int]]] = []
-        for index, (action, label, color) in enumerate(actions):
-            rect = pygame.Rect(start_x + index * (button_width + gap), 148, button_width, 38)
-            rects.append((action, label, rect, color))
-        return rects
-
-    def _draw_hud_buttons(self, control_rect: pygame.Rect) -> None:
-        title = "Controls"
-        if self.mode == "builder" and not self.engine.state.builder_playing:
-            title = "Builder Tools"
-        self._blit_text(
-            title,
-            self.micro_font,
-            TEXT_MUTED,
-            (control_rect.centerx, control_rect.y + 16),
-        )
-        for action, label, rect, color in self._hud_button_specs():
-            disabled = action == "replace" and self.draft is None
-            fill = TEXT_MUTED if disabled else color
-            pygame.draw.rect(self.screen, fill, rect, border_radius=10)
-            pygame.draw.rect(self.screen, WHITE, rect, width=2, border_radius=10)
-            self._blit_text(label, self.micro_font, WHITE, rect.center)
-
-    def _draw_overlay(self) -> None:
-        state = self.engine.state
-        if not state.won and not state.lost:
-            return
-
-        overlay = pygame.Surface((WINDOW_WIDTH, WINDOW_HEIGHT), pygame.SRCALPHA)
-        overlay.fill((10, 10, 10, 120))
-        self.screen.blit(overlay, (0, 0))
-
-        if state.won:
-            self._blit_text("You Win!", self.large_font, WHITE, (WINDOW_WIDTH // 2, 170))
-            star_surface = self._star_surface()
-            if star_surface is not None:
-                star_rect = star_surface.get_rect(center=(WINDOW_WIDTH // 2, 290))
-                self.screen.blit(star_surface, star_rect)
-        else:
-            self._blit_text("Game Over", self.large_font, WHITE, (WINDOW_WIDTH // 2, 220))
-
-        footer = (
-            "Press R to replay or Esc to return to the menu."
-            if self.mode == "level"
-            else "Press R to replay, E to edit, or Esc to return to the menu."
-        )
-        self._blit_text(footer, self.medium_font, WHITE, (WINDOW_WIDTH // 2, 370))
-
-    def _draw_help_overlay(self, state: GameState) -> None:
-        overlay = pygame.Surface((WINDOW_WIDTH, WINDOW_HEIGHT), pygame.SRCALPHA)
-        overlay.fill((8, 12, 22, 145))
-        self.screen.blit(overlay, (0, 0))
-
-        panel_rect = pygame.Rect(130, 110, 580, 340)
-        panel = pygame.Surface((panel_rect.width, panel_rect.height), pygame.SRCALPHA)
-        panel.fill((245, 248, 255, 235))
-        self.screen.blit(panel, panel_rect.topleft)
-        pygame.draw.rect(self.screen, PANEL_OUTLINE, panel_rect, width=2, border_radius=24)
-
-        self._blit_text_left("Help", self.medium_font, PANEL_DARK, (panel_rect.x + 32, panel_rect.y + 34))
-        help_lines = [
-            "Drag the bird back and release to launch.",
-            "Red bird: standard impact shot with no special ability.",
-            "Yellow bird: press Space during flight for a speed burst.",
-            "Blue Bird: press Space to split into three lighter birds.",
-            "Mighty Eagle: press Space to slam straight down.",
-            "R replays the current level or playtest.",
-            "Save creates a personal draft. Replace updates the current draft.",
-            "Use Load to open the saved-level menu.",
-            "Esc returns to the menu. H closes this help panel.",
-        ]
-        for index, line in enumerate(help_lines):
             self._blit_text_left(
-                line,
-                self.tiny_font if index < 5 else self.micro_font,
-                TEXT_MUTED,
-                (panel_rect.x + 32, panel_rect.y + 92 + index * 28),
+                self._fit(title, 230, self.button_font),
+                self.button_font,
+                PANEL_DARK,
+                (962, 39),
             )
+            info = f"Score {max(0,state.score):,}"
+            if self.attempt.mode == "local":
+                info += f"   ·   Best {self.library.best(state.level_id):,}"
+            elif state.builder_playing:
+                info += "   ·   Test"
+            else:
+                info += "   ·   Ranked"
+            self._blit_text(info, self.tiny_font, TEXT_MUTED, (1326, 52))
+        width = 512 // len(actions)
+        for i, (label, fn, color) in enumerate(actions):
+            self._button(label, (956 + i * width, 76, width - 8, 52), fn, color)
+
+    def _draw_overlay(self):
+        state = self.engine.state
+        self._shade()
+        self._panel((300, 200, 900, 500))
+        self._blit_text(
+            "You win!" if state.won else "Try again", self.large_font, WHITE, (750, 277)
+        )
+        stars = self._star_surface() if state.won else None
+        if stars:
+            stars = pygame.transform.smoothscale_by(stars, 0.74)
+            self.screen.blit(stars, stars.get_rect(center=(750, 390)))
+        self._blit_text(
+            f"Score   {max(0,state.score):,}",
+            self.medium_font,
+            ACCENT_GOLD,
+            (750, 493 if stars else 408),
+        )
+        actions = [("Back", self._back), ("Replay", self._replay, GREEN)]
+        detail = self.status_message if self.status_message_frames else ""
+        if state.builder_playing:
+            detail = "Playtest · No score recorded"
+            actions = [("Edit", self._back), ("Replay", self._replay, GREEN)]
+        elif self.worker.pending:
+            detail = "Submitting your score..."
+        elif self.worker.failed:
+            detail = self.worker.message
+            actions.append(("Retry", self._retry, ACCENT_GOLD))
+        elif self.attempt.mode == "community" and state.won:
+            detail = "Ranked score saved"
+            row = dict(id=self.attempt.key, name=state.level_name)
+            actions.append(("Leaderboard", partial(self._board, row), ACCENT_GOLD))
+        self._blit_text(
+            self._fit(detail, 810, self.tiny_font),
+            self.tiny_font,
+            PANEL_FILL,
+            (750, 548),
+        )
+        self._actions(actions, 597)
 
     def _star_surface(self) -> Optional[pygame.Surface]:
         score = self.engine.state.score
@@ -1046,9 +1285,6 @@ class PygameClient:
             pygame.draw.line(grid_surface, GRID_LINE, (x, 0), (x, WINDOW_HEIGHT), 1)
         self.screen.blit(grid_surface, (0, 0))
 
-    def _builder_action_panel_rect(self) -> pygame.Rect:
-        return pygame.Rect(24, FLOOR_Y + 44, 650, 116)
-
     def _bird_preview_style(
         self, bird_type: str, *, large: bool = False
     ) -> tuple[str, tuple[int, int]]:
@@ -1060,437 +1296,81 @@ class PygameClient:
             return "bird_eagle", ((100, 66) if large else (58, 38))
         return "bird_yellow", ((100, 80) if large else (58, 44))
 
-    def _bird_display_name(self, bird_type: str) -> str:
-        if bird_type == "blue":
-            return "Blue Bird"
-        if bird_type == "eagle":
-            return "Mighty Eagle"
-        return bird_type.title()
+    def _palette_rects(self):
+        return [pygame.Rect(x - 66, 726, 132, 148) for x, _ in PALETTE_CENTERS]
 
-    def _palette_rects(self) -> list[pygame.Rect]:
-        rects: list[pygame.Rect] = []
-        for center in PALETTE_CENTERS:
-            rect = pygame.Rect(0, 0, PALETTE_BOX_SIZE, PALETTE_BOX_SIZE)
-            rect.center = center
-            rects.append(rect)
-        return rects
-
-    def _builder_action_rects(self) -> tuple[pygame.Rect, pygame.Rect, pygame.Rect]:
-        panel_rect = self._builder_action_panel_rect()
-        reset_rect = pygame.Rect(0, 0, 170, 44)
-        clear_birds_rect = pygame.Rect(0, 0, 170, 44)
-        play_rect = pygame.Rect(0, 0, 170, 44)
-        button_y = panel_rect.bottom - 32
-        reset_rect.center = (panel_rect.centerx - 190, button_y)
-        clear_birds_rect.center = (panel_rect.centerx, button_y)
-        play_rect.center = (panel_rect.centerx + 190, button_y)
-        return reset_rect, clear_birds_rect, play_rect
-
-    def _draw_builder_editor(self) -> None:
+    def _draw_builder_editor(self):
         state = self.engine.state
-        palette_rects = self._palette_rects()
-        for rect in palette_rects:
-            pygame.draw.rect(self.screen, PANEL_FILL, rect, border_radius=12)
-            pygame.draw.rect(self.screen, PANEL_OUTLINE, rect, width=3, border_radius=12)
-
-        action_panel = self._builder_action_panel_rect()
-        panel_surface = pygame.Surface((action_panel.width, action_panel.height), pygame.SRCALPHA)
-        panel_surface.fill((241, 245, 255, 205))
-        self.screen.blit(panel_surface, action_panel.topleft)
-        pygame.draw.rect(self.screen, PANEL_OUTLINE, action_panel, width=2, border_radius=24)
-
-        reset_rect, clear_birds_rect, play_rect = self._builder_action_rects()
-        pygame.draw.rect(self.screen, WARNING_RED, reset_rect, border_radius=18)
-        pygame.draw.rect(self.screen, BUTTON_FILL, clear_birds_rect, border_radius=18)
-        pygame.draw.rect(self.screen, SUCCESS_GREEN, play_rect, border_radius=18)
-        pygame.draw.rect(self.screen, WHITE, reset_rect, width=2, border_radius=18)
-        pygame.draw.rect(self.screen, WHITE, clear_birds_rect, width=2, border_radius=18)
-        pygame.draw.rect(self.screen, WHITE, play_rect, width=2, border_radius=18)
-        self._blit_text("Clear Blocks", self.small_font, WHITE, reset_rect.center)
-        self._blit_text("Clear Birds", self.small_font, WHITE, clear_birds_rect.center)
-        self._blit_text("Play Test", self.small_font, WHITE, play_rect.center)
-
-        if "back_button" in self.assets:
-            rect = self.assets["back_button"].get_rect(center=UNDO_BUTTON_CENTER)
-            self.screen.blit(self.assets["back_button"], rect)
-
-        self._blit_text(
-            "Builder Sandbox",
-            self.small_font,
-            PANEL_DARK,
-            (action_panel.x + 124, action_panel.y + 24),
+        menu = state.builder_menu
+        self._panel((20, 718, 740, 162), PANEL_SOFT)
+        self._blit_text_left("Builder", self.hero_font, PANEL_DARK, (46, 741))
+        hint = {
+            "main": "Choose a category to start building.",
+            "birds": "Click a bird to add it to the queue.",
+            "blocks": "Choose a shape, then drag it into place.",
+        }.get(menu, "Drag an item onto the field above the grass.")
+        self._blit_text_left(hint, self.tiny_font, TEXT_MUTED, (205, 746))
+        self._button(
+            "Clear field",
+            (45, 802, 210, 54),
+            partial(self._open, "clear_field") if state.pigs or state.objects else None,
+            RED,
         )
-        self._blit_text_left(
-            "Build above the grass. Save/Load is top right.",
-            self.micro_font,
-            TEXT_MUTED,
-            (action_panel.x + 250, action_panel.y + 18),
+        self._button(
+            "Clear birds",
+            (275, 802, 210, 54),
+            self.engine.clear_builder_birds if state.birds_waiting else None,
         )
-        self._blit_text_left(
-            "Clear Blocks keeps birds. Clear Birds keeps builds.",
-            self.micro_font,
-            TEXT_MUTED,
-            (action_panel.x + 250, action_panel.y + 44),
-        )
-
-        self._draw_builder_palette_contents(state.builder_menu)
+        self._button("Playtest", (505, 802, 230, 54), self._playtest, GREEN)
+        if menu != "main":
+            self._button(
+                "Blocks" if menu in ("columns", "boxes", "wheels") else "Tools",
+                (784, 772, 105, 56),
+                self.engine.pop_builder_menu,
+            )
+        # Palette choices share the same hit regions as ordinary buttons.
+        if menu in ("main", "blocks"):
+            select = self.engine.push_builder_menu
+        elif menu == "birds":
+            select = self.engine.add_builder_bird
+        else:
+            select = self.engine.begin_palette_drag
+        for rect, (sprite, title, item) in zip(self._palette_rects(), PALETTE[menu]):
+            self.buttons.append((title, rect, partial(select, item)))
+            hover = rect.collidepoint(pygame.mouse.get_pos())
+            pygame.draw.rect(
+                self.screen,
+                ACCENT_GOLD if hover else PANEL_FILL,
+                rect,
+                border_radius=15,
+            )
+            pygame.draw.rect(self.screen, WHITE, rect, 2, border_radius=15)
+            w, h = SPRITE_SIZES[sprite]
+            scale = 85 / max(w, h)
+            self._draw_scaled_sprite(
+                sprite, (rect.centerx, 780), (int(w * scale), int(h * scale))
+            )
+            self._blit_text(title, self.button_font, PANEL_DARK, (rect.centerx, 847))
         self._draw_builder_drag_preview()
-
-    def _draw_builder_palette_contents(self, menu: str) -> None:
-        rects = self._palette_rects()
-        if menu == "main":
-            self._draw_scaled_sprite("bird_red", rects[0].center, (125, 125))
-            self._draw_scaled_sprite("pig_failed", rects[1].center, (125, 125))
-            self._draw_scaled_sprite("box_wood", rects[2].center, (100, 100))
-            self._blit_text("Birds", self.small_font, PANEL_DARK, (rects[0].centerx, rects[0].bottom + 18))
-            self._blit_text("Pigs", self.small_font, PANEL_DARK, (rects[1].centerx, rects[1].bottom + 18))
-            self._blit_text("Blocks", self.small_font, PANEL_DARK, (rects[2].centerx, rects[2].bottom + 18))
-            return
-
-        if menu == "birds":
-            red_sprite, red_size = self._bird_preview_style("red", large=True)
-            yellow_sprite, yellow_size = self._bird_preview_style("yellow", large=True)
-            blue_sprite, blue_size = self._bird_preview_style("blue", large=True)
-            eagle_sprite, eagle_size = self._bird_preview_style("eagle", large=True)
-            self._draw_scaled_sprite(red_sprite, rects[0].center, red_size)
-            self._draw_scaled_sprite(yellow_sprite, rects[1].center, yellow_size)
-            self._draw_scaled_sprite(blue_sprite, rects[2].center, blue_size)
-            self._draw_scaled_sprite(eagle_sprite, rects[3].center, eagle_size)
-            self._blit_text("Red / Standard", self.small_font, PANEL_DARK, (rects[0].centerx, rects[0].bottom + 18))
-            self._blit_text("Yellow / Speed", self.small_font, PANEL_DARK, (rects[1].centerx, rects[1].bottom + 18))
-            self._blit_text("Blue / Split", self.small_font, PANEL_DARK, (rects[2].centerx, rects[2].bottom + 18))
-            self._blit_text("Eagle / Slam", self.small_font, PANEL_DARK, (rects[3].centerx, rects[3].bottom + 18))
-            birds = self.engine.state.birds_waiting
-            red_count = sum(1 for bird in birds if bird.bird_type == "red")
-            yellow_count = sum(1 for bird in birds if bird.bird_type == "yellow")
-            blue_count = sum(1 for bird in birds if bird.bird_type == "blue")
-            eagle_count = sum(1 for bird in birds if bird.bird_type == "eagle")
-            count_box = pygame.Rect(24, 598, 438, 136)
-            count_panel = pygame.Surface((count_box.width, count_box.height), pygame.SRCALPHA)
-            count_panel.fill((241, 245, 255, 225))
-            self.screen.blit(count_panel, count_box.topleft)
-            pygame.draw.rect(self.screen, PANEL_OUTLINE, count_box, width=2, border_radius=16)
-            pygame.draw.circle(self.screen, WARNING_RED, BIRD_RESET_CENTER, 15)
-            self._blit_text_left(
-                "Clear Queue",
-                self.small_font,
-                PANEL_DARK,
-                (count_box.x + 18, count_box.y + 14),
-            )
-            self._blit_text_left(
-                "Tap the red button to clear queued birds.",
-                self.tiny_font,
-                TEXT_MUTED,
-                (count_box.x + 18, count_box.y + 44),
-            )
-            self._blit_text_left(
-                f"Red birds: {red_count}",
-                self.small_font,
-                PANEL_DARK,
-                (count_box.x + 18, count_box.y + 82),
-            )
-            self._blit_text_left(
-                f"Yellow birds: {yellow_count}",
-                self.small_font,
-                PANEL_DARK,
-                (count_box.x + 18, count_box.y + 108),
-            )
-            self._blit_text_left(
-                f"Blue birds: {blue_count}",
-                self.small_font,
-                PANEL_DARK,
-                (count_box.x + 224, count_box.y + 82),
-            )
-            self._blit_text_left(
-                f"Eagles: {eagle_count}",
-                self.small_font,
-                PANEL_DARK,
-                (count_box.x + 224, count_box.y + 108),
-            )
-            return
-
-        if menu == "pigs":
-            self._draw_scaled_sprite("pig", rects[0].center, (100, 100))
-            self._blit_text("Pig", self.small_font, PANEL_DARK, (rects[0].centerx, rects[0].bottom + 18))
-            return
-
-        if menu == "blocks":
-            self._draw_scaled_sprite("box_wood", rects[0].center, (100, 100))
-            self._draw_scaled_sprite("wheel_wood", rects[1].center, (100, 100))
-            self._draw_scaled_sprite("column_wood", rects[2].center, (18, 100))
-            self._blit_text("Boxes", self.small_font, PANEL_DARK, (rects[0].centerx, rects[0].bottom + 18))
-            self._blit_text("Wheels", self.small_font, PANEL_DARK, (rects[1].centerx, rects[1].bottom + 18))
-            self._blit_text("Columns", self.small_font, PANEL_DARK, (rects[2].centerx, rects[2].bottom + 18))
-            return
-
-        if menu == "boxes":
-            self._draw_scaled_sprite("box_wood", rects[0].center, (100, 100))
-            self._draw_scaled_sprite("box_stone", rects[1].center, (100, 100))
-            self._blit_text("Wood Box", self.small_font, PANEL_DARK, (rects[0].centerx, rects[0].bottom + 18))
-            self._blit_text("Stone Box", self.small_font, PANEL_DARK, (rects[1].centerx, rects[1].bottom + 18))
-            return
-
-        if menu == "wheels":
-            self._draw_scaled_sprite("wheel_wood", rects[0].center, (100, 100))
-            self._draw_scaled_sprite("wheel_stone", rects[1].center, (100, 100))
-            self._blit_text("Wood Wheel", self.small_font, PANEL_DARK, (rects[0].centerx, rects[0].bottom + 18))
-            self._blit_text("Stone Wheel", self.small_font, PANEL_DARK, (rects[1].centerx, rects[1].bottom + 18))
-            return
-
-        if menu == "columns":
-            self._draw_scaled_sprite("column_wood", rects[0].center, (18, 100))
-            self._draw_scaled_sprite("column_stone", rects[1].center, (18, 100))
-            self._blit_text("Wood Column", self.small_font, PANEL_DARK, (rects[0].centerx, rects[0].bottom + 18))
-            self._blit_text("Stone Column", self.small_font, PANEL_DARK, (rects[1].centerx, rects[1].bottom + 18))
 
     def _draw_builder_drag_preview(self) -> None:
         item = self.engine.state.dragging_palette_item
         if item is None:
             return
 
-        sprite_map = {
-            "pig1": ("pig", (100, 100)),
-            "wood_box": ("box_wood", (100, 100)),
-            "stone_box": ("box_stone", (100, 100)),
-            "wood_wheel": ("wheel_wood", (100, 100)),
-            "stone_wheel": ("wheel_stone", (100, 100)),
-            "wood_column": ("column_wood", (18, 100)),
-            "stone_column": ("column_stone", (18, 100)),
-        }
-        sprite_key, size = sprite_map[item]
-        self._draw_scaled_sprite(
-            sprite_key,
-            self.engine.state.builder_mouse,
-            size,
-            alpha=170,
-        )
+        for sprite, _, key in PALETTE[self.engine.state.builder_menu]:
+            if item == key:
+                self._draw_scaled_sprite(
+                    sprite,
+                    self.engine.state.builder_mouse,
+                    SPRITE_SIZES[sprite],
+                    alpha=170,
+                )
+                break
 
-    def _refresh_builder_load_entries(self) -> None:
-        self.builder_load_entries = list(self.library.levels().items())
-
-    def _builder_load_visible_start(self) -> int:
-        return self.builder_load_page * 6
-
-    def _builder_load_page_count(self) -> int:
-        return max(1, (len(self.builder_load_entries) + 5) // 6)
-
-    def _clamp_builder_load_page(self) -> None:
-        self.builder_load_page = min(
-            self.builder_load_page,
-            self._builder_load_page_count() - 1,
-        )
-        self.builder_load_page = max(0, self.builder_load_page)
-
-    def _builder_load_menu_rects(
-        self,
-    ) -> tuple[pygame.Rect, list[pygame.Rect], list[pygame.Rect], pygame.Rect, pygame.Rect]:
-        panel_rect = pygame.Rect(0, 0, 760, 570)
-        panel_rect.center = (WINDOW_WIDTH // 2, WINDOW_HEIGHT // 2)
-        row_rects: list[pygame.Rect] = []
-        delete_rects: list[pygame.Rect] = []
-        visible_count = min(
-            6,
-            len(self.builder_load_entries) - self._builder_load_visible_start(),
-        )
-        for index in range(max(0, visible_count)):
-            row_rect = pygame.Rect(panel_rect.x + 42, panel_rect.y + 120 + index * 58, 576, 46)
-            delete_rect = pygame.Rect(panel_rect.x + 632, row_rect.y, 86, 46)
-            row_rects.append(row_rect)
-            delete_rects.append(delete_rect)
-        prev_rect = pygame.Rect(panel_rect.x + 238, panel_rect.bottom - 64, 118, 42)
-        next_rect = pygame.Rect(panel_rect.x + 404, panel_rect.bottom - 64, 118, 42)
-        return panel_rect, row_rects, delete_rects, prev_rect, next_rect
-
-    def _handle_builder_load_menu_mouse_down(self, mouse_x: int, mouse_y: int) -> None:
-        panel_rect, row_rects, delete_rects, prev_rect, next_rect = self._builder_load_menu_rects()
-        if not panel_rect.collidepoint(mouse_x, mouse_y):
-            self.show_builder_load_menu = False
-            return
-        if prev_rect.collidepoint(mouse_x, mouse_y):
-            self.builder_load_page = max(0, self.builder_load_page - 1)
-            return
-        if next_rect.collidepoint(mouse_x, mouse_y):
-            self.builder_load_page = min(
-                self._builder_load_page_count() - 1,
-                self.builder_load_page + 1,
-            )
-            return
-        visible_start = self._builder_load_visible_start()
-        for row_index, delete_rect in enumerate(delete_rects):
-            if delete_rect.collidepoint(mouse_x, mouse_y):
-                self._delete_saved_builder_entry(visible_start + row_index)
-                return
-        for index, row_rect in enumerate(row_rects):
-            if row_rect.collidepoint(mouse_x, mouse_y):
-                self._load_saved_builder_entry(visible_start + index)
-                return
-
-    def _save_dialog_rects(self) -> tuple[pygame.Rect, pygame.Rect, pygame.Rect, pygame.Rect]:
-        panel_rect = pygame.Rect(0, 0, 560, 300)
-        panel_rect.center = (WINDOW_WIDTH // 2, WINDOW_HEIGHT // 2)
-        input_rect = pygame.Rect(panel_rect.x + 50, panel_rect.y + 112, 460, 48)
-        primary_rect = pygame.Rect(panel_rect.x + 64, panel_rect.y + 208, 150, 48)
-        replace_rect = pygame.Rect(panel_rect.x + 230, panel_rect.y + 208, 150, 48)
-        cancel_rect = pygame.Rect(panel_rect.x + 396, panel_rect.y + 208, 110, 48)
-        return panel_rect, input_rect, primary_rect, replace_rect, cancel_rect
-
-    def _handle_save_dialog_mouse_down(self, mouse_x: int, mouse_y: int) -> None:
-        panel_rect, _input_rect, primary_rect, replace_rect, cancel_rect = (
-            self._save_dialog_rects()
-        )
-        if cancel_rect.collidepoint(mouse_x, mouse_y) or not panel_rect.collidepoint(
-            mouse_x, mouse_y
-        ):
-            self.show_save_dialog = False
-            return
-        if primary_rect.collidepoint(mouse_x, mouse_y):
-            self.save_dialog_mode = "new"
-            self._commit_save_dialog()
-            return
-        if replace_rect.collidepoint(mouse_x, mouse_y):
-            if self.draft is None:
-                self._set_status_message("Load a saved level before replacing it.")
-                return
-            self.save_dialog_mode = "replace"
-            self._commit_save_dialog()
-
-    def _load_saved_builder_entry(self, index: int) -> None:
-        save_path, _level = self.builder_load_entries[index]
-        self.draft = save_path
-        loaded_level = self.engine.edit(_level)
-        self.show_builder_load_menu = False
-        self._set_status_message(f"Loaded {loaded_level.name}")
-
-    def _delete_saved_builder_entry(self, index: int) -> None:
-        save_path, level = self.builder_load_entries[index]
-        self.library.delete(save_path)
-        self.draft = None
-        self._refresh_builder_load_entries()
-        self._clamp_builder_load_page()
-        if not self.builder_load_entries:
-            self.show_builder_load_menu = False
-        self._set_status_message(f"Deleted {level.name}")
-
-    def _draw_builder_load_menu(self) -> None:
-        overlay = pygame.Surface((WINDOW_WIDTH, WINDOW_HEIGHT), pygame.SRCALPHA)
-        overlay.fill((8, 12, 22, 130))
-        self.screen.blit(overlay, (0, 0))
-
-        panel_rect, row_rects, delete_rects, prev_rect, next_rect = (
-            self._builder_load_menu_rects()
-        )
-        panel = pygame.Surface((panel_rect.width, panel_rect.height), pygame.SRCALPHA)
-        panel.fill((245, 248, 255, 242))
-        self.screen.blit(panel, panel_rect.topleft)
-        pygame.draw.rect(
-            self.screen, PANEL_OUTLINE, panel_rect, width=3, border_radius=26
-        )
-
-        self._blit_text(
-            "Saved Builder Levels",
-            self.medium_font,
-            PANEL_DARK,
-            (panel_rect.centerx, panel_rect.y + 44),
-        )
-        self._blit_text(
-            "Click a level to load it. Delete removes this draft and its local best.",
-            self.micro_font,
-            TEXT_MUTED,
-            (panel_rect.centerx, panel_rect.y + 82),
-        )
-
-        visible_start = self._builder_load_visible_start()
-        for row_index, row_rect in enumerate(row_rects):
-            save_path, level = self.builder_load_entries[visible_start + row_index]
-            delete_rect = delete_rects[row_index]
-            pygame.draw.rect(self.screen, BUTTON_FILL, row_rect, border_radius=14)
-            pygame.draw.rect(self.screen, WARNING_RED, delete_rect, border_radius=14)
-            pygame.draw.rect(self.screen, WHITE, row_rect, width=2, border_radius=14)
-            pygame.draw.rect(self.screen, WHITE, delete_rect, width=2, border_radius=14)
-            display_name = level.name
-            if len(display_name) > 26:
-                display_name = f"{display_name[:23]}..."
-            label = f"{visible_start + row_index + 1}. {display_name}"
-            details = f"{len(level.birds)} birds, {len(level.pigs)} pigs, {len(level.objects)} objects"
-            self._blit_text_left(
-                label, self.tiny_font, WHITE, (row_rect.x + 18, row_rect.y + 8)
-            )
-            self._blit_text_left(
-                details,
-                self.micro_font,
-                PANEL_SOFT,
-                (row_rect.x + 360, row_rect.y + 12),
-            )
-            self._blit_text("Delete", self.micro_font, WHITE, delete_rect.center)
-
-        page_count = self._builder_load_page_count()
-        prev_color = TEXT_MUTED if self.builder_load_page == 0 else BUTTON_FILL
-        next_color = (
-            TEXT_MUTED if self.builder_load_page >= page_count - 1 else BUTTON_FILL
-        )
-        pygame.draw.rect(self.screen, prev_color, prev_rect, border_radius=12)
-        pygame.draw.rect(self.screen, next_color, next_rect, border_radius=12)
-        pygame.draw.rect(self.screen, WHITE, prev_rect, width=2, border_radius=12)
-        pygame.draw.rect(self.screen, WHITE, next_rect, width=2, border_radius=12)
-        self._blit_text("Previous", self.micro_font, WHITE, prev_rect.center)
-        self._blit_text("Next", self.micro_font, WHITE, next_rect.center)
-        self._blit_text(
-            f"Page {self.builder_load_page + 1} of {page_count}",
-            self.micro_font,
-            TEXT_MUTED,
-            (panel_rect.centerx, panel_rect.bottom - 82),
-        )
-
-    def _draw_save_dialog(self) -> None:
-        overlay = pygame.Surface((WINDOW_WIDTH, WINDOW_HEIGHT), pygame.SRCALPHA)
-        overlay.fill((8, 12, 22, 125))
-        self.screen.blit(overlay, (0, 0))
-
-        panel_rect, input_rect, primary_rect, replace_rect, cancel_rect = (
-            self._save_dialog_rects()
-        )
-        panel = pygame.Surface((panel_rect.width, panel_rect.height), pygame.SRCALPHA)
-        panel.fill((245, 248, 255, 244))
-        self.screen.blit(panel, panel_rect.topleft)
-        pygame.draw.rect(
-            self.screen, PANEL_OUTLINE, panel_rect, width=3, border_radius=24
-        )
-
-        title = "Save Builder Level"
-        self._blit_text(
-            title, self.medium_font, PANEL_DARK, (panel_rect.centerx, panel_rect.y + 44)
-        )
-        self._blit_text(
-            "Name this layout, then save a new draft or replace the current one.",
-            self.micro_font,
-            TEXT_MUTED,
-            (panel_rect.centerx, panel_rect.y + 82),
-        )
-
-        pygame.draw.rect(self.screen, WHITE, input_rect, border_radius=12)
-        pygame.draw.rect(
-            self.screen, PANEL_OUTLINE, input_rect, width=2, border_radius=12
-        )
-        input_text = self.save_dialog_text or "Untitled Builder Level"
-        self._blit_text_left(
-            input_text,
-            self.small_font,
-            PANEL_DARK,
-            (input_rect.x + 16, input_rect.y + 12),
-        )
-
-        replace_disabled = self.draft is None
-        buttons = [
-            (primary_rect, "Save New", SUCCESS_GREEN),
-            (replace_rect, "Replace", TEXT_MUTED if replace_disabled else BUTTON_FILL),
-            (cancel_rect, "Cancel", WARNING_RED),
-        ]
-        for rect, label, color in buttons:
-            pygame.draw.rect(self.screen, color, rect, border_radius=14)
-            pygame.draw.rect(self.screen, WHITE, rect, width=2, border_radius=14)
-            self._blit_text(label, self.micro_font, WHITE, rect.center)
-
-    def _draw_sprite(self, sprite_key: str, x: float, y: float, angle: float = 0) -> None:
+    def _draw_sprite(
+        self, sprite_key: str, x: float, y: float, angle: float = 0
+    ) -> None:
         surface = self.assets.get(sprite_key)
         if surface is None:
             pygame.draw.circle(self.screen, DARK_TEXT, (int(x), int(y)), 20)
@@ -1528,14 +1408,14 @@ class PygameClient:
         if self.status_message_frames <= 0 or not self.status_message:
             return
 
-        panel_rect = pygame.Rect(0, 0, 540, 44)
-        panel_rect.midtop = (WINDOW_WIDTH // 2, 22)
+        panel_rect = pygame.Rect(0, 0, 504, 48)
+        panel_rect.midtop = (670, 40)
         panel = pygame.Surface((panel_rect.width, panel_rect.height), pygame.SRCALPHA)
         panel.fill((39, 52, 80, 215))
         self.screen.blit(panel, panel_rect.topleft)
         pygame.draw.rect(self.screen, WHITE, panel_rect, width=2, border_radius=18)
         self._blit_text(
-            self.status_message,
+            self._fit(self.status_message, 480, self.micro_font),
             self.micro_font,
             WHITE,
             panel_rect.center,

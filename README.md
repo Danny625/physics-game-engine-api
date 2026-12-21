@@ -2,7 +2,7 @@
 
 A local-first 2D physics game upgraded from an Angry Birds-inspired class project into a more complete Python software engineering project.
 
-Play five built-in levels, build your own, and track personal bests offline. The optional **Community** menu shares a copy of a saved level and gives it a separate leaderboard. Press **C** to browse the [live service](https://physics-game-danny625.onrender.com/levels) or **M** to play a personal level.
+Play five built-in levels, build your own, and track personal bests offline. The optional **Community** menu shares a copy of a saved level and gives it a separate leaderboard. Click **Community** to browse the [live service](https://physics-game-danny625.onrender.com/levels) or **My Levels** to play a personal level.
 
 ## 📥 Desktop downloads
 
@@ -20,16 +20,18 @@ Windows and macOS may warn or block launch because these builds lack a paid sign
 
 ## 🍿 Demo
 
-[![30-second gameplay demo showing a shot in Level 5, building Triple Stack and winning a ranked run](docs/demo/preview.gif)](https://raw.githubusercontent.com/Danny625/slingshot-engine/main/docs/demo/physics-game.mp4)
+[![32-second gameplay demo showing a shot in Level 5, building Triple Stack and winning a ranked run](docs/demo/preview.gif)](https://raw.githubusercontent.com/Danny625/slingshot-engine/main/docs/demo/physics-game.mp4)
 
-[Download the full-resolution video](https://raw.githubusercontent.com/Danny625/slingshot-engine/main/docs/demo/physics-game.mp4) · MP4 · 30 seconds · 1.6 MB
+[Download the full-resolution video](https://raw.githubusercontent.com/Danny625/slingshot-engine/main/docs/demo/physics-game.mp4) · MP4 · 32 seconds · 1.9 MB
 
-Watch **Triple Stack** go from a personal draft to a published level. One blue bird splits into three and clears the level for **1,600 points**. Recorded in v1.0.0 with scripted controls and a local Community server. The names and scores are demo data.
+Watch **Triple Stack** go from a personal draft to a published level. One blue bird splits into three and clears the level for **1,600 points**. Recorded in v1.1.0 with scripted mouse navigation and a local Community server. The names and scores are demo data.
 
 ## 📸 Screenshots
 
-| Gameplay · Level 5 | Builder · Triple Stack |
+| Home | My Levels · Local scores |
 |:---:|:---:|
+| [![Home menu with four ways to play](docs/screenshots/home.png)](docs/screenshots/home.png) | [![Triple Stack draft and personal best](docs/screenshots/my-levels.png)](docs/screenshots/my-levels.png) |
+| **Gameplay · Level 5** | **Builder · Triple Stack** |
 | [![Aiming a shot at three towers in Level 5](docs/screenshots/gameplay.png)](docs/screenshots/gameplay.png) | [![Arranging blocks and targets in Builder](docs/screenshots/builder-mode.png)](docs/screenshots/builder-mode.png) |
 | **Community · Published levels** | **Leaderboard · Ranked scores** |
 | [![Community level browser listing Triple Stack first](docs/screenshots/community.png)](docs/screenshots/community.png) | [![Triple Stack leaderboard with four completed runs](docs/screenshots/leaderboard.png)](docs/screenshots/leaderboard.png) |
@@ -156,23 +158,21 @@ GET /leaderboard/{level_id}
 
 ## 🎮 How to Play
 
-- Choose a built-in level or press **M** for your personal levels.
-- Drag a bird backward from the slingshot to aim.
-- Release the mouse to launch.
-- Use each bird’s ability while it is in flight.
-- Pop all pigs before running out of birds.
+Choose **Play** for the five built-in levels or **My Levels** for a saved draft. Drag a bird back from the slingshot and release to launch. Click during flight to use a special ability. Pop all the pigs before you run out of birds.
 
-| Where | Controls |
-|---|---|
-| Home | 1–5 built-ins, B builder, M personal levels, C community, N display name |
-| Play | Drag and release, Space activates special abilities, H help, R replay, Esc home |
-| Builder | Choose birds and drag objects from the palette. S saves a new draft, L loads, Replace updates the current draft. P playtests, E returns to editing. |
-| My levels | Left/right pages, 1–8 select, Enter plays locally. P then Enter publishes only this saved layout, title and display name. |
-| Community | Left/right pages, 1–8 select, L leaderboard, Enter ranked play. R requests a fresh session. |
+| Where | Mouse | Optional keys |
+|---|---|---|
+| Home | Choose Play, Level Builder, My Levels or Community. Use Change name to personalize your scores. | 1–5 built-in level, B builder, M my levels, C community, N name |
+| In a level | Click Ability during flight, Help for controls or Replay to start over. | Space ability, H help, R replay |
+| Level Builder | Choose birds and drag objects from the palette. Click Playtest, then Edit to return. Use Save for a new copy, Replace to update a draft or Load to open another. | P playtest, E edit, S save, L load |
+| My Levels | Play, Edit, Delete or Publish a copy. Review the title and public name before confirming. | 1–5 select, Enter play, P publish |
+| Community | Click Leaderboard to see scores or Play ranked to compete. | 1–5 select, L leaderboard, Enter play |
+
+You can keep the suggested title and player name without typing. After saving, click **View My Levels** to find the draft. Use **Back** or Esc to return, and the page buttons or arrow keys to browse longer lists.
 
 Published titles and display names are public. The game accepts up to 20 characters for a display name and 28 for a title. Use letters, digits, spaces or simple punctuation. Publishing requires 1–20 birds, 1–40 pigs and at most 100 blocks. Save edits locally first. Each publication gets a new ID and an empty leaderboard. Retrying publication after a lost response can create another copy.
 
-The [community API](https://physics-game-danny625.onrender.com/health) runs on Render Free and may sleep between visits. Community shows an animated wait with a 90-second socket timeout. Esc returns immediately and ignores late replies. Requests already sent may finish on the server. T retries failures, including the same score token while the result stays open. There is no background sync, health check at launch or automatic keepalive.
+The [community API](https://physics-game-danny625.onrender.com/health) runs on Render Free and may sleep between visits. Community shows an animated wait with a 90-second socket timeout. **Cancel** or Esc returns immediately and ignores late replies. Requests already sent may finish on the server. **Retry** or T retries failures, including the same score token while the result stays open. There is no background sync, health check at launch or automatic keepalive.
 
 ## 🌐 How to Run the API
 
@@ -188,10 +188,10 @@ Startup applies `api/001.sql` and requires `DATABASE_URL`. Explore the [interact
 ### Two-player demo
 
 1. Use the built-in service address for a shared demo. To use a local server instead, in two player terminals set `export GAME_API_URL=http://127.0.0.1:8000` or `$env:GAME_API_URL='http://127.0.0.1:8000'` in PowerShell. Use separate `PHYSICS_GAME_HOME` folders. Remote servers require HTTPS.
-2. Launch the game twice. Press **N** to choose different public display names.
-3. In the first client, save a draft in Builder. Open **M**, select the draft, then press **P** and **Enter**. Note the public ID.
-4. In the second client, open **C**, select that ID and press **Enter**. Win the level.
-5. In the first client, open **C**, select the same ID and press **L**. The author can compete here too.
+2. Launch the game twice. Click **Change name** to choose different public display names.
+3. In the first client, save a draft in **Level Builder**. Click **View My Levels**, then **Publish** and confirm. Note the public ID.
+4. In the second client, open **Community**, find that ID and click **Play ranked**. Win the level.
+5. In the first client, open **Community** and click **Leaderboard** for the same ID. The author can compete here too.
 
 ## 🧪 How to Run Tests
 
