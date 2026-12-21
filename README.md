@@ -2,7 +2,7 @@
 
 A local-first 2D physics game upgraded from an Angry Birds-inspired class project into a more complete Python software engineering project.
 
-The current version uses **Pygame** for the playable frontend, a separated game engine for physics and game state, **JSON** for custom level save/load, **SQLite** for local persistence, **FastAPI** for level and leaderboard endpoints, **pytest** for automated tests, and **Docker** for reproducible backend execution.
+Play five built-in levels, build your own, and track personal bests offline. The optional **Community** menu shares a copy of a saved level and gives it a separate leaderboard. Press **C** to browse the [live service](https://physics-game-danny625.onrender.com/levels) or **M** to play a personal level.
 
 ## Contents
 
@@ -13,7 +13,6 @@ The current version uses **Pygame** for the playable frontend, a separated game 
 - [Technologies](#-technologies)
 - [Features](#-features)
 - [How to Play](#-how-to-play)
-- [How to Run the Game](#-how-to-run-the-game)
 - [How to Run the API](#-how-to-run-the-api)
 - [How to Run Tests](#-how-to-run-tests)
 - [Docker](#-docker)
@@ -29,9 +28,7 @@ The current version uses **Pygame** for the playable frontend, a separated game 
 
 [![Angry Birds Physics Engine Demo](https://img.youtube.com/vi/O0r57TcT31w/maxresdefault.jpg)](https://www.youtube.com/watch?v=O0r57TcT31w)
 
-Alternative link: https://youtu.be/O0r57TcT31w
-
-> Note: this video shows an earlier gameplay demo. The current version now includes the Pygame frontend, builder save/load, local high scores, FastAPI backend, automated tests, and Docker setup.
+> The video and screenshots show an earlier build. The updated desktop client also supports personal drafts and community play.
 
 ## 📸 Screenshots
 
@@ -49,34 +46,41 @@ Alternative link: https://youtu.be/O0r57TcT31w
 
 ## 🚀 Quick Start
 
-### Easiest way on Windows
-
-From the project root, run:
-
-```powershell
-play_game.bat
-```
-
-This script creates a local virtual environment, installs dependencies, and launches the game.
-
-### Manual setup
+Use Python 3.14. Clone the repository and open the project folder.
 
 ```bash
 git clone https://github.com/Danny625/physics-game-engine-api.git
 cd physics-game-engine-api
-python -m pip install -r requirements.txt
-cd game
-python pygame_main.py
 ```
+
+On Windows, double-click `play_game.bat` to set up and launch the game. Use `play_game.bat update` only when you want to refresh dependencies. For isolated screenshots, use `play_screenshot_mode.bat`.
+
+### Manual macOS/Linux setup
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r player.txt
+.venv/bin/python play.py
+```
+
+### Manual Windows setup
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r player.txt
+.\.venv\Scripts\python.exe play.py
+```
+
+After setup, repeat just the last command for your operating system. With the environment activated, run `python play.py`. You can also pass an absolute path to `play.py` from another folder. The original `python game/pygame_main.py` still works. The player install includes Pygame and the certifi HTTPS certificate bundle. Offline startup makes no network requests.
 
 ## 🧠 What This Project Shows
 
-This started as a playable game, but I upgraded it to show broader software engineering skills:
+The original class project grew into a desktop game with a separate physics engine, level builder and FastAPI backend.
 
 - Modular Python architecture
 - Game logic separated from rendering and input
 - JSON serialization/deserialization for reusable levels
-- SQLite persistence for local high scores and backend data
+- SQLite for personal drafts and bests, PostgreSQL for community levels and ranked runs
 - FastAPI backend for level and leaderboard data
 - Pytest coverage for engine, persistence, serialization, and API behavior
 - Dockerized backend setup for reproducible local execution
@@ -87,7 +91,7 @@ This started as a playable game, but I upgraded it to show broader software engi
 - Python
 - Pygame
 - FastAPI
-- SQLite
+- SQLite and PostgreSQL
 - pytest
 - Docker
 - JSON
@@ -96,15 +100,11 @@ This started as a playable game, but I upgraded it to show broader software engi
 
 ### 🎮 Modern Pygame Game
 
-The active version runs in Pygame and keeps the Angry Birds-style gameplay: launch birds, hit structures, pop pigs, earn points, and clear levels.
-
-The frontend handles drawing, menus, buttons, overlays, keyboard controls, mouse input, gameplay HUD, and builder mode UI.
+Launch birds, hit structures, pop pigs and earn stars. Pygame handles input and drawing while the engine simulates each shot locally.
 
 ### 🧱 Builder Mode
 
 Builder Mode lets you create, edit, save, load, and playtest custom levels.
-
-You can:
 
 - Add birds to the launch queue
 - Place pigs and structures
@@ -116,346 +116,133 @@ You can:
 - Delete saved levels
 - Page through saved levels when the list grows
 
-### 💾 JSON Level Save/Load
+### 💾 Saved Levels and Personal Bests
 
-Custom levels are saved as JSON files.
-
-The game can turn an in-memory level into reusable JSON, save that level, load it later, and rebuild the same layout. This supports built-in levels, builder levels, named save slots, replace-save workflows, and delete-save workflows.
-
-### 🏆 Local High Scores
-
-High scores are saved locally with SQLite.
-
-When you beat a built-in level, the game checks whether your score is a new best score. If it is, the score is saved and shown in the level menu and gameplay HUD.
+Save creates a new draft. Replace updates the selected draft. A rename keeps its best score. Changing the layout clears only that draft’s best. Deleting one draft leaves the others in place. Builder playtests never record scores.
 
 ### 🐦 Multiple Bird Types
 
-The engine supports different bird behaviors:
-
-- **Red Bird:** standard impact bird
-- **Yellow Bird:** speed burst
-- **Blue Bird:** splits into three smaller birds
-- **Mighty Eagle:** redirects downward into a vertical slam
+- **Red Bird** — standard impact bird
+- **Yellow Bird** — speed burst
+- **Blue Bird** — splits into three smaller birds
+- **Mighty Eagle** — redirects downward into a vertical slam
 
 ### 🌐 FastAPI Backend
 
-The project includes a local FastAPI backend for level sharing and leaderboard-style score storage.
-
-Available endpoints:
+Publishing creates a snapshot. Later edits stay on your computer. Republishing creates a new public ID and leaderboard.
 
 ```text
 GET /health
 POST /levels
 GET /levels
 GET /levels/{level_id}
+POST /levels/{level_id}/sessions
 POST /scores
 GET /leaderboard/{level_id}
 ```
 
-FastAPI docs are available at:
-
-```text
-http://127.0.0.1:8000/docs
-```
-
-### ✅ Tests
-
-The project includes pytest coverage for important behavior, including:
-
-- Level JSON round trips
-- Saving and loading level files
-- Numbered builder save slots
-- Built-in level loading
-- Blue Bird split behavior
-- Mighty Eagle slam behavior
-- Builder save/load
-- Builder replace-save
-- Local high score persistence
-- API health route
-- API level creation and retrieval
-- API leaderboard sorting
-
 ## 🎮 How to Play
 
-- Choose a built-in level from the main menu.
+- Choose a built-in level or press **M** for your personal levels.
 - Drag a bird backward from the slingshot to aim.
 - Release the mouse to launch.
 - Use each bird’s ability while it is in flight.
 - Pop all pigs before running out of birds.
-- Earn stars based on your score.
-- If you beat your best score on a built-in level, the new high score is saved locally.
 
-### Builder Mode
+| Where | Controls |
+|---|---|
+| Home | 1–5 built-ins, B builder, M personal levels, C community, N display name |
+| Play | Drag and release, Space activates special abilities, H help, R replay, Esc home |
+| Builder | Choose birds and drag objects from the palette. S saves a new draft, L loads, Replace updates the current draft. P playtests, E returns to editing. |
+| My levels | Left/right pages, 1–8 select, Enter plays locally. P then Enter publishes only this saved layout, title and display name. |
+| Community | Left/right pages, 1–8 select, L leaderboard, Enter ranked play. R requests a fresh session. |
 
-In Builder Mode, you can place pigs, blocks, and birds, then playtest the layout.
+Published titles and display names are public. The game accepts up to 20 characters for a display name and 28 for a title. Use letters, digits, spaces or simple punctuation. Publishing requires 1–20 birds, 1–40 pigs and at most 100 blocks. Save edits locally first. Each publication gets a new ID and an empty leaderboard. Retrying publication after a lost response can create another copy.
 
-You can also save custom levels as named JSON slots, load them later, edit them, replace the saved version, or delete old saves.
-
-## 🚦 How to Run the Game
-
-### Windows shortcut
-
-From the project root:
-
-```powershell
-play_game.bat
-```
-
-### Screenshot mode
-
-For capturing README screenshots, you can also run:
-
-```powershell
-play_screenshot_mode.bat
-```
-
-### Manual Windows setup
-
-```powershell
-py -3 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-cd game
-..\.venv\Scripts\python.exe pygame_main.py
-```
-
-### Manual macOS/Linux setup
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-cd game
-python pygame_main.py
-```
+The [community API](https://physics-game-danny625.onrender.com/health) runs on Render Free and may sleep between visits. Community shows an animated wait with a 90-second socket timeout. Esc returns immediately and ignores late replies. Requests already sent may finish on the server. T retries failures, including the same score token while the result stays open. There is no background sync, health check at launch or automatic keepalive.
 
 ## 🌐 How to Run the API
 
-The API runs locally with FastAPI.
+Skip this section if you only want to play. The hosted API uses Neon PostgreSQL. To develop locally, activate the virtual environment and run `python -m pip install -r requirements.txt`. In a server-only terminal set `DATABASE_URL` to a dedicated PostgreSQL connection using your secret manager. Use TLS for hosted PostgreSQL. From the root run
 
-### Windows
-
-```powershell
+```sh
 cd game
-..\.venv\Scripts\python.exe -m uvicorn api.app:create_app --factory --host 127.0.0.1 --port 8000
+python -m uvicorn api.app:create_app --factory --no-access-log
 ```
 
-### macOS/Linux
+Startup applies `api/001.sql` and requires `DATABASE_URL`. Explore the [interactive API docs](http://127.0.0.1:8000/docs) after startup.
 
-```bash
-cd game
-python -m uvicorn api.app:create_app --factory --host 127.0.0.1 --port 8000
-```
+### Two-player demo
 
-Then open:
-
-```text
-http://127.0.0.1:8000/health
-http://127.0.0.1:8000/docs
-```
+1. Use the built-in service address for a shared demo. To use a local server instead, in two player terminals set `export GAME_API_URL=http://127.0.0.1:8000` or `$env:GAME_API_URL='http://127.0.0.1:8000'` in PowerShell. Use separate `PHYSICS_GAME_HOME` folders. Remote servers require HTTPS.
+2. Launch the game twice. Press **N** to choose different public display names.
+3. In the first client, save a draft in Builder. Open **M**, select the draft, then press **P** and **Enter**. Note the public ID.
+4. In the second client, open **C**, select that ID and press **Enter**. Win the level.
+5. In the first client, open **C**, select the same ID and press **L**. The author can compete here too.
 
 ## 🧪 How to Run Tests
 
-Install dependencies first:
+From `game/` run `python -m pytest -q`. Set `TEST_DATABASE_URL` to a disposable PostgreSQL database to include API tests. Tests create records. CI runs headless desktop tests on all three systems and a Linux PostgreSQL and Docker job.
 
-```bash
-python -m pip install -r requirements.txt
-```
-
-Then run tests from the `game/` folder.
-
-### Windows
-
-```powershell
-cd game
-..\.venv\Scripts\python.exe -m pytest tests
-```
-
-### macOS/Linux
-
-```bash
-cd game
-python -m pytest tests
-```
+The suite covers bird abilities, layout round trips, legacy import, offline menus, late network replies, duplicate submissions, expiry and leaderboard ordering.
 
 ## 🐳 Docker
 
-Docker is used for the FastAPI backend, not the Pygame game window.
+From the repository root, with `DATABASE_URL` set in the server environment, run
 
-You do not need Docker to play the game. Docker is included so the backend can be packaged and run in a reproducible local environment.
-
-Build the backend image from the project root:
-
-```bash
-docker build -t physics-game-api .
+```sh
+docker build -t physics-api .
+docker run --rm -p 8000:8000 -e DATABASE_URL physics-api
 ```
 
-Run the API container:
-
-```bash
-docker run -p 8000:8000 physics-game-api
-```
-
-Then open:
-
-```text
-http://127.0.0.1:8000/docs
-```
+Use a database reachable from Docker. The image contains only the API and its dependencies. Configure `PORT` (default 8000) and `/health` on the host. Check [Render’s free limits](https://render.com/docs/free) before deploying. A payment method can enable automatic overage billing.
 
 ## 🧠 Architecture
 
-The project is split into layers so the game logic, UI, persistence, API, and tests each have clear responsibilities.
-
 ```text
-physics-game-engine-api/
-├── README.md
-├── LICENSE
-├── requirements.txt
-├── Dockerfile
-├── play_game.bat
-├── play_screenshot_mode.bat
-├── .gitignore
-├── .dockerignore
-├── docs/
-│   └── screenshots/
-│       ├── gameplay.png
-│       ├── builder-mode.png
-│       └── saves-or-highscores.png
-└── game/
-    ├── pygame_main.py
-    ├── pytest.ini
-    │
-    ├── angrybirds/
-    │   ├── constants.py
-    │   ├── engine.py
-    │   ├── levels.py
-    │   ├── models.py
-    │   ├── pygame_client.py
-    │   └── scores.py
-    │
-    ├── api/
-    │   ├── app.py
-    │   ├── database.py
-    │   ├── models.py
-    │   ├── schemas.py
-    │   └── routes/
-    │       ├── levels.py
-    │       └── scores.py
-    │
-    ├── images/
-    ├── levels/
-    ├── data/
-    ├── saved_levels/
-    └── tests/
-        ├── conftest.py
-        ├── test_api.py
-        ├── test_engine.py
-        ├── test_levels.py
-        └── test_scores.py
+Pygame → local physics engine
+       → Library → SQLite (built-ins, drafts, personal bests)
+       → HTTP worker → FastAPI → PostgreSQL (snapshots, attempts)
 ```
 
 ### Main layers
 
-```text
-game/angrybirds/engine.py
-```
-
-Owns the core game logic: physics ticks, collisions, scoring, bird abilities, win/loss rules, builder state, save/load behavior, and game state transitions.
-
-```text
-game/angrybirds/models.py
-```
-
-Defines the main game objects: birds, pigs, world bodies, levels, and runtime game state.
-
-```text
-game/angrybirds/pygame_client.py
-```
-
-Handles drawing, menus, buttons, overlays, mouse input, keyboard input, builder UI, and playtest UI.
-
-```text
-game/angrybirds/levels.py
-```
-
-Handles built-in level loading, level-to-JSON conversion, JSON-to-level rebuilding, custom level saves, and numbered save slot discovery.
-
-```text
-game/angrybirds/scores.py
-```
-
-Handles local SQLite high scores used by the Pygame game.
-
-```text
-game/api/
-```
-
-Provides REST endpoints for saved levels and leaderboard scores.
-
-```text
-game/tests/
-```
-
-Contains automated tests for engine behavior, serialization, persistence, high scores, and API routes.
+| Module under `game/` | Responsibility |
+|---|---|
+| `angrybirds/engine.py` and `models.py` | Physics, game state, abilities and scoring |
+| `angrybirds/pygame_client.py` | Menus, rendering and input |
+| `angrybirds/levels.py` | Bundled levels and JSON conversion |
+| `angrybirds/scores.py` | SQLite library, migration and personal bests |
+| `angrybirds/community.py` | Run identity and background HTTP requests |
+| `api/app.py`, `schemas.py` and `001.sql` | Routes, validation and PostgreSQL schema |
 
 ## 📡 Example API Payloads
 
-### Create a level
+With the development service running, use Python from the developer environment
 
-```json
-{
-  "name": "Starter Level",
-  "author": "Danny",
-  "level_json": {
-    "id": "starter_level",
-    "name": "Starter Level",
-    "birds": ["red", "yellow"],
-    "pigs": [{ "x": 940, "y": 455 }],
-    "objects": [
-      { "kind": "box", "x": 900, "y": 618, "angle": 0, "material": "wood" }
-    ],
-    "stars": {
-      "one": 500,
-      "two": 900,
-      "three": 1300
-    }
-  }
-}
+```python
+import httpx
+with httpx.Client(base_url="http://127.0.0.1:8000", timeout=90) as c:
+    layout = dict(birds=["red"], pigs=[dict(x=850,y=450)], objects=[],
+                  stars=dict(one=100,two=200,three=300))
+    key = c.post("/levels", json=dict(name="Demo",author="A",layout=layout)).raise_for_status().json()["id"]
+    session = c.post(f"/levels/{key}/sessions",json={"player":"B"}).raise_for_status().json()
+    result = {"token":session["token"],"score":300}
+    c.post("/scores",json=result).raise_for_status()
+    print(c.get(f"/leaderboard/{key}").json())
 ```
 
-### Submit a score
-
-```json
-{
-  "level_id": 1,
-  "player": "Danny",
-  "score": 2200
-}
-```
+See /docs for pagination and schemas. Send JSON with Content-Length up to 32 KiB. Writes are limited to 60 per minute per client IP per process. Sessions expire after two hours. Starting a run prunes expired unfinished attempts. Keep tokens out of logs.
 
 ## 💾 Runtime Data
 
-The project is local-first, so it does not require paid hosting or a cloud database.
+SQLite lives in `physics_game_engine/data/library.sqlite3` under these folders
 
-By default, runtime data is stored under:
+- macOS — `~/Library/Application Support`
+- Windows — `%LOCALAPPDATA%`
+- Linux — `$XDG_DATA_HOME` or `~/.local/share`
 
-```text
-%TEMP%\physics_game_engine\
-```
-
-This includes:
-
-```text
-%TEMP%\physics_game_engine\data\physics_game.db
-%TEMP%\physics_game_engine\saved_levels\builder_level_01.json
-```
-
-You can override the runtime location by setting:
-
-```text
-PHYSICS_GAME_HOME
-```
-
-The tracked `game/data/` and `game/saved_levels/` folders only contain placeholders. Actual runtime databases and custom saved levels are ignored by Git.
+Set `PHYSICS_GAME_HOME` to replace the entire physics_game_engine directory. First use imports old system-temp physics_game_engine saves (or the specified override), reading `saved_levels/builder_*.json` and `data/physics_game.db` without modifying them. Warnings identify unreadable files. Imported paths stay recorded after deletion. Legacy temp files already purged by the OS cannot be recovered.
 
 ## 👩‍🍳 Design Decisions
 
@@ -465,15 +252,15 @@ Pygame is a more recognizable standalone Python game framework than CMU Graphics
 
 ### Why local-first?
 
-The goal was to demonstrate software engineering skills without paid hosting or long-term maintenance. SQLite stores data locally, FastAPI runs on localhost, and Docker packages the backend for reproducible local execution.
+SQLite lets players keep building and playing when the shared server is asleep or unavailable. Each run starts with a fixed source and level ID. Only a community run has a server token.
 
 ### Why separate the API from the game?
 
 The Pygame game can run on its own, while the FastAPI backend demonstrates REST API and database-backed persistence. Keeping them separate avoids overcomplicating the game loop.
 
-### Why keep the code in a `game/` folder?
+### What does a session prove?
 
-The repository root stays clean for GitHub visitors, while the actual game code, assets, levels, API, and tests live together in one organized project folder.
+The server binds a player name and snapshot to a token. A database row lock lets the same score retry safely and rejects a different score for a completed run. Ties favor earlier session IDs. Names are unverified and a client can fabricate a score. The server does not replay the physics.
 
 ## 📚 What I Learned
 
@@ -489,10 +276,6 @@ The repository root stays clean for GitHub visitors, while the actual game code,
 ## 💭 Future Improvements
 
 - Add an updated gameplay GIF
-- Add a FastAPI docs screenshot from a local run
-- Add a tests-passing screenshot from a local terminal
-- Connect the Pygame builder UI directly to the local API for one-click publish/load
-- Add an in-game API status panel
 - Add more regression tests for edge-case physics interactions
 - Add level metadata such as description, difficulty, and tags
 

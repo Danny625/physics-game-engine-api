@@ -213,3 +213,7 @@ game/data/*.sqlite3
 game/saved_levels/*.json
 !game/data/.gitkeep
 !game/saved_levels/.gitkeep
+
+.env.*
+*.db*
+*.sqlite*

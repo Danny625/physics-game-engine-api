@@ -1,22 +1,24 @@
 import os
 from pathlib import Path
 import tempfile
+import sys
 
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 ASSET_DIR = ROOT_DIR / "images"
 LEVEL_DIR = ROOT_DIR / "levels"
 
-RUNTIME_ROOT = Path(
-    os.environ.get(
-        "PHYSICS_GAME_HOME",
-        str(Path(tempfile.gettempdir()) / "physics_game_engine"),
-    )
-)
+legacy_temp = Path(tempfile.gettempdir()) / "physics_game_engine"
+if sys.platform == "darwin":
+    base = Path.home() / "Library" / "Application Support"
+elif os.name == "nt":
+    base = Path(os.getenv("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
+else:
+    base = Path(os.getenv("XDG_DATA_HOME", Path.home() / ".local" / "share"))
+RUNTIME_ROOT = Path(os.getenv("PHYSICS_GAME_HOME", base / "physics_game_engine"))
+LEGACY_ROOT = RUNTIME_ROOT if "PHYSICS_GAME_HOME" in os.environ else legacy_temp
 DATA_DIR = RUNTIME_ROOT / "data"
-SAVED_LEVEL_DIR = RUNTIME_ROOT / "saved_levels"
-DEFAULT_BUILDER_LEVEL_PATH = SAVED_LEVEL_DIR / "builder_autosave.json"
-DEFAULT_DATABASE_PATH = DATA_DIR / "physics_game.db"
+DEFAULT_DATABASE_PATH = DATA_DIR / "library.sqlite3"
 
 WINDOW_WIDTH = 1500
 WINDOW_HEIGHT = 900
