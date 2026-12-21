@@ -142,7 +142,7 @@ def test_builder_restart_and_publish(tmp_path, monkeypatch):
 
 
 def test_offline(tmp_path, monkeypatch):
-    monkeypatch.delenv("GAME_API_URL", raising=False)
+    monkeypatch.setenv("GAME_API_URL", "")
     ui = PygameClient(Library(tmp_path / "game.db", None))
     press(ui, pygame.K_c)
     wait(ui)

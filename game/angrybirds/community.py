@@ -1,5 +1,6 @@
 import json
 import os
+import ssl
 from http.client import HTTPException
 from dataclasses import dataclass, field
 from threading import Thread
@@ -7,6 +8,10 @@ from queue import SimpleQueue
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 from urllib.parse import urlparse
+
+import certifi
+
+DEFAULT_API_URL = "https://physics-game-danny625.onrender.com"
 
 
 @dataclass(frozen=True)
@@ -17,15 +22,23 @@ class Run:
 
 
 def request(path, body=None):
-    base = os.getenv("GAME_API_URL", "").rstrip("/")
+    base = os.getenv("GAME_API_URL", DEFAULT_API_URL).rstrip("/")
     url = urlparse(base)
     if url.scheme != "https" and not (
         url.scheme == "http" and url.hostname in ("localhost", "127.0.0.1", "::1")
     ):
         raise ValueError("Set GAME_API_URL to an HTTPS service or local server")
     data = None if body is None else json.dumps(body).encode()
+    # Some macOS Python installs ship without a default CA bundle.
+    context = (
+        ssl.create_default_context(cafile=certifi.where())
+        if url.scheme == "https"
+        else None
+    )
     with urlopen(
-        Request(base + path, data, {"Content-Type": "application/json"}), timeout=90
+        Request(base + path, data, {"Content-Type": "application/json"}),
+        timeout=90,
+        context=context,
     ) as response:
         return json.loads(response.read(131072))
 

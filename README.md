@@ -2,7 +2,7 @@
 
 A local-first 2D physics game upgraded from an Angry Birds-inspired class project into a more complete Python software engineering project.
 
-Play five built-in levels, build your own, and track personal bests offline. The optional **Community** menu shares a copy of a saved level and gives it a separate leaderboard. Public hosting is pending. For now, set `GAME_API_URL` to a development server to use Community.
+Play five built-in levels, build your own, and track personal bests offline. The optional **Community** menu shares a copy of a saved level and gives it a separate leaderboard. Press **C** to browse the [live service](https://physics-game-danny625.onrender.com/levels) or **M** to play a personal level.
 
 ## Contents
 
@@ -53,8 +53,6 @@ git clone https://github.com/Danny625/physics-game-engine-api.git
 cd physics-game-engine-api
 ```
 
-> If [PR #2](https://github.com/Danny625/physics-game-engine-api/pull/2) is still open, run `git switch offline-community` before installing.
-
 On Windows, double-click `play_game.bat` to set up and launch the game. Use `play_game.bat update` only when you want to refresh dependencies. For isolated screenshots, use `play_screenshot_mode.bat`.
 
 ### Manual macOS/Linux setup
@@ -73,7 +71,7 @@ py -3 -m venv .venv
 .\.venv\Scripts\python.exe play.py
 ```
 
-After setup, repeat just the last command for your operating system. With the environment activated, run `python play.py`. You can also pass an absolute path to `play.py` from another folder. The original `python game/pygame_main.py` still works. Players only need Pygame. Offline startup makes no network requests.
+After setup, repeat just the last command for your operating system. With the environment activated, run `python play.py`. You can also pass an absolute path to `play.py` from another folder. The original `python game/pygame_main.py` still works. The player install includes Pygame and the certifi HTTPS certificate bundle. Offline startup makes no network requests.
 
 ## 🧠 What This Project Shows
 
@@ -161,11 +159,11 @@ GET /leaderboard/{level_id}
 
 Published titles and display names are public. The game accepts up to 20 characters for a display name and 28 for a title. Use letters, digits, spaces or simple punctuation. Publishing requires 1–20 birds, 1–40 pigs and at most 100 blocks. Save edits locally first. Each publication gets a new ID and an empty leaderboard. Retrying publication after a lost response can create another copy.
 
-Free servers may sleep. Community shows an animated wait with a 90-second socket timeout. Esc returns immediately and ignores late replies. Requests already sent may finish on the server. T retries failures, including the same score token while the result stays open. There is no background sync, health check at launch or automatic keepalive.
+The [community API](https://physics-game-danny625.onrender.com/health) runs on Render Free and may sleep between visits. Community shows an animated wait with a 90-second socket timeout. Esc returns immediately and ignores late replies. Requests already sent may finish on the server. T retries failures, including the same score token while the result stays open. There is no background sync, health check at launch or automatic keepalive.
 
 ## 🌐 How to Run the API
 
-Activate the virtual environment and run `python -m pip install -r requirements.txt`. In a server-only terminal set `DATABASE_URL` to a dedicated PostgreSQL connection using your secret manager. Use TLS for hosted PostgreSQL. From the root run
+Skip this section if you only want to play. The hosted API uses Neon PostgreSQL. To develop locally, activate the virtual environment and run `python -m pip install -r requirements.txt`. In a server-only terminal set `DATABASE_URL` to a dedicated PostgreSQL connection using your secret manager. Use TLS for hosted PostgreSQL. From the root run
 
 ```sh
 cd game
@@ -176,7 +174,7 @@ Startup applies `api/001.sql` and requires `DATABASE_URL`. Explore the [interact
 
 ### Two-player demo
 
-1. In two player terminals, set `export GAME_API_URL=http://127.0.0.1:8000` or `$env:GAME_API_URL='http://127.0.0.1:8000'` in PowerShell. Use separate `PHYSICS_GAME_HOME` folders. Remote servers require HTTPS.
+1. Use the built-in service address for a shared demo. To use a local server instead, in two player terminals set `export GAME_API_URL=http://127.0.0.1:8000` or `$env:GAME_API_URL='http://127.0.0.1:8000'` in PowerShell. Use separate `PHYSICS_GAME_HOME` folders. Remote servers require HTTPS.
 2. Launch the game twice. Press **N** to choose different public display names.
 3. In the first client, save a draft in Builder. Open **M**, select the draft, then press **P** and **Enter**. Note the public ID.
 4. In the second client, open **C**, select that ID and press **Enter**. Win the level.
