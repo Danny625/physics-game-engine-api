@@ -15,3 +15,10 @@ CREATE TABLE IF NOT EXISTS attempts (
 CREATE INDEX IF NOT EXISTS ranking ON attempts(level_id, score DESC, id)
     WHERE score IS NOT NULL;
 CREATE INDEX IF NOT EXISTS abandoned ON attempts(expires) WHERE score IS NULL;
+
+-- Bring existing boards down to eight runs without touching open sessions.
+WITH ranked AS (
+    SELECT id, row_number() OVER (PARTITION BY level_id ORDER BY score DESC, id) AS place
+    FROM attempts WHERE score IS NOT NULL
+)
+DELETE FROM attempts USING ranked WHERE attempts.id = ranked.id AND ranked.place > 8;

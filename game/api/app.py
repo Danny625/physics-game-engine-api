@@ -107,7 +107,12 @@ def create_app(database_url=None):
             if run["score"] is not None:
                 if run["score"] != data.score:
                     raise HTTPException(409, "Already completed")
-                return run
+                return run | {"ranked": True}
+            # Serialize finishes on this level so concurrent wins share one cutoff.
+            db.execute(
+                "SELECT id FROM published WHERE id=%s FOR NO KEY UPDATE",
+                (run["level_id"],),
+            )
             result = db.execute(
                 """UPDATE attempts SET score=%s, completed=clock_timestamp()
                 WHERE id=%s AND expires>clock_timestamp()
@@ -116,15 +121,22 @@ def create_app(database_url=None):
             ).fetchone()
             if not result:
                 raise HTTPException(410, "Session expired")
-            return result
+            removed = db.execute(
+                """DELETE FROM attempts WHERE id IN (
+                    SELECT id FROM attempts WHERE level_id=%s AND score IS NOT NULL
+                    ORDER BY score DESC,id OFFSET 8
+                ) RETURNING id""",
+                (run["level_id"],),
+            ).fetchall()
+            return result | {"ranked": all(row["id"] != run["id"] for row in removed)}
 
     @app.get("/leaderboard/{level_id}")
-    def board(level_id: int, limit: Limit = 20):
+    def board(level_id: int, limit: Limit = 8):
         with connect() as db:
             return db.execute(
                 """SELECT player,score,row_number() OVER (ORDER BY score DESC,id) AS rank
                 FROM attempts WHERE level_id=%s AND score IS NOT NULL ORDER BY score DESC,id LIMIT %s""",
-                (level_id, limit),
+                (level_id, min(limit, 8)),
             ).fetchall()
 
     return app

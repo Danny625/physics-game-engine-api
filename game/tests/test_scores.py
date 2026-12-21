@@ -151,3 +151,14 @@ def test_offline(tmp_path, monkeypatch):
     assert ui.worker.failed
     press(ui, 27, 49)
     assert ui.attempt.mode == "local"
+
+
+def test_display_name_survives_restart(tmp_path):
+    path = tmp_path / "game.db"
+    ui = PygameClient(Library(path, None))
+    assert ui.player.isalnum() and ui.player[-2:].isdigit() and len(ui.player) <= 20
+    assert Library(path, None).player_name() == ui.player
+    ui._rename()
+    ui.name_input = "  Alex  "
+    ui._apply_name()
+    assert ui.player == Library(path, None).player_name() == "Alex"

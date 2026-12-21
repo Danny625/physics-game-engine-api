@@ -18,11 +18,13 @@ def smoke_test(game):
     game._draw()
     if sys.argv[1] == "--test-offline":
         assert not game.library.levels()
+        game.library.set_player_name("SmokeTest")
         key = game.library.save(game.engine.levels["level1"])
         game.library.record(key, 300)
     else:
         (key,) = game.library.levels()
         assert game.library.best(key) == 300
+        assert game.player == "SmokeTest"
         assert request("/health") == {"status": "ok"}
         assert isinstance(request("/levels?limit=1"), list)
     game.library.db.close()
