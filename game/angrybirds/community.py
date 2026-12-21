@@ -65,10 +65,17 @@ class Worker:
                 error = ""
             except HTTPError as exc:
                 result = None
-                error = f"Request refused ({exc.code})"
+                error = {
+                    404: "This level or run is no longer available.",
+                    410: "Your run expired. Replay to start a new one.",
+                    422: "Check your display name, level title and layout.",
+                    429: "Too many requests. Wait a minute and retry.",
+                }.get(exc.code, "The server could not complete your request.")
             except (OSError, ValueError, HTTPException):
                 result = None
-                error = "Check GAME_API_URL and connection"
+                error = (
+                    "Community is offline. Check your connection or try again later."
+                )
             self.results.put((job, result, error))
 
         Thread(target=work, daemon=True).start()
@@ -82,6 +89,6 @@ class Worker:
             self.message = ""
             if error:
                 self.failed = job
-                self.message = error + " | T retry | Esc back"
+                self.message = error
             else:
                 job[2](result)
