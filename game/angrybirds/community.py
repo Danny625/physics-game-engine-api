@@ -64,12 +64,24 @@ class Worker:
                 result = request(path, body)
                 error = ""
             except HTTPError as exc:
+                exc.close()
                 result = None
+                publishing = path == "/levels" and body is not None
                 error = {
                     404: "This level or run is no longer available.",
+                    409: (
+                        "This layout is already in Community."
+                        if publishing
+                        else "Score already submitted."
+                    ),
+                    507: "Community is full. Your draft is safe. Try again later.",
                     410: "Your run expired. Replay to start a new one.",
                     422: "Check your display name, level title and layout.",
-                    429: "Too many requests. Wait a minute and retry.",
+                    429: (
+                        "3 levels per network per day. Try after midnight UTC."
+                        if publishing and exc.headers and exc.headers.get("Retry-After")
+                        else "Too many requests. Wait a minute and retry."
+                    ),
                 }.get(exc.code, "The server could not complete your request.")
             except (OSError, ValueError, HTTPException):
                 result = None
