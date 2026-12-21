@@ -1,11 +1,9 @@
 from __future__ import annotations
 
 import math
-from pathlib import Path
 from typing import Optional, Union
 
 from angrybirds.constants import (
-    DEFAULT_BUILDER_LEVEL_PATH,
     FLOOR_Y,
     INIT_BIRD_X,
     INIT_BIRD_Y,
@@ -14,7 +12,6 @@ from angrybirds.constants import (
     SLING_MAX,
     TRAJECTORY_DT,
 )
-from angrybirds.levels import load_level_file, next_builder_save_path, save_level
 from angrybirds.models import BirdState, BodyState, GameState, LevelSpec
 
 
@@ -27,7 +24,6 @@ class GameEngine:
         self.levels = levels
         self.state = GameState()
         self.builder_blueprint: Optional[LevelSpec] = None
-        self.current_builder_save_path: Optional[Path] = None
 
     def _state_from_spec(
         self,
@@ -148,44 +144,7 @@ class GameEngine:
             stars=exported_stars,
         )
 
-    def save_builder_level(
-        self,
-        path: str | Path = DEFAULT_BUILDER_LEVEL_PATH,
-        *,
-        name: str = "Custom Builder Level",
-        level_id: str = "builder_saved",
-    ) -> LevelSpec:
-        level = self.export_builder_level(name=name, level_id=level_id)
-        save_level(level, path)
-        self.current_builder_save_path = Path(path)
-        return level
-
-    def save_builder_level_to_next_slot(
-        self, *, name: Optional[str] = None
-    ) -> tuple[LevelSpec, Path]:
-        path, slot_number = next_builder_save_path()
-        level = self.save_builder_level(
-            path,
-            name=name or f"Builder Level {slot_number:02d}",
-            level_id=f"builder_level_{slot_number:02d}",
-        )
-        return level, path
-
-    def replace_current_builder_level(self, *, name: str) -> tuple[LevelSpec, Path]:
-        if self.current_builder_save_path is None:
-            return self.save_builder_level_to_next_slot(name=name)
-
-        level_id = self.current_builder_save_path.stem
-        level = self.save_builder_level(
-            self.current_builder_save_path,
-            name=name,
-            level_id=level_id,
-        )
-        return level, self.current_builder_save_path
-
-    def load_builder_level(self, path=DEFAULT_BUILDER_LEVEL_PATH) -> LevelSpec:
-        level = load_level_file(path)
-        self.current_builder_save_path = Path(path)
+    def edit(self, level: LevelSpec) -> LevelSpec:
         self.builder_blueprint = self._clone_level_spec(level)
         self.state = self._state_from_spec(
             self.builder_blueprint, builder_mode=True, builder_playing=False
@@ -193,15 +152,15 @@ class GameEngine:
         return self._clone_level_spec(level)
 
     def start_level(self, level_id: str) -> None:
-        level = self.levels[level_id]
+        self.play(self.levels[level_id])
+
+    def play(self, level: LevelSpec) -> None:
         self.builder_blueprint = None
-        self.current_builder_save_path = None
         self.state = self._state_from_spec(level)
         self._settle_world()
 
     def start_builder(self) -> None:
         self.builder_blueprint = None
-        self.current_builder_save_path = None
         self.state = GameState(
             level_id="builder",
             level_name="Builder Mode",

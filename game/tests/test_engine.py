@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 from angrybirds.engine import GameEngine
-from angrybirds.levels import load_all_levels, load_level_file
+from angrybirds.levels import load_all_levels
+from angrybirds.scores import Library
 
 
 def test_blue_bird_split_creates_three_flight_paths() -> None:
@@ -20,7 +21,10 @@ def test_blue_bird_split_creates_three_flight_paths() -> None:
     engine.activate_ability()
 
     assert len(engine.state.birds_in_flight) == 3
-    heads = [[(x, y) for x, y, _ in bird.trajectory[:2]] for bird in engine.state.birds_in_flight]
+    heads = [
+        [(x, y) for x, y, _ in bird.trajectory[:2]]
+        for bird in engine.state.birds_in_flight
+    ]
     assert heads[1][0][1] < heads[0][0][1]
     assert heads[2][0][1] > heads[0][0][1]
 
@@ -53,15 +57,17 @@ def test_builder_level_can_be_saved_and_loaded(tmp_path) -> None:
     engine.place_builder_item("wood_box", 860, 520)
     engine.place_builder_item("pig1", 920, 430)
 
-    save_path = tmp_path / "builder_level.json"
-    saved_level = engine.save_builder_level(save_path)
-    loaded_level = load_level_file(save_path)
+    library = Library(tmp_path / "game.db", None)
+    saved_level = engine.export_builder_level()
+    key = library.save(saved_level)
+    saved_level.level_id = key
+    loaded_level = library.levels()[key]
 
     assert loaded_level == saved_level
 
     engine.clear_builder_world()
     engine.clear_builder_birds()
-    engine.load_builder_level(save_path)
+    engine.edit(library.levels()[key])
 
     assert [bird.bird_type for bird in engine.state.birds_waiting] == ["red", "blue"]
     assert len(engine.state.pigs) == 1
@@ -72,17 +78,11 @@ def test_loaded_builder_level_can_be_replaced_with_new_name(tmp_path) -> None:
     engine = GameEngine(load_all_levels())
     engine.start_builder()
     engine.add_builder_bird("red")
-    save_path = tmp_path / "builder_level_01.json"
-    engine.save_builder_level(save_path, name="First Draft", level_id="builder_level_01")
-
-    engine.load_builder_level(save_path)
+    library = Library(tmp_path / "game.db", None)
+    key = library.save(engine.export_builder_level(name="First Draft"))
+    engine.edit(library.levels()[key])
     engine.add_builder_bird("eagle")
-    replaced_level, replaced_path = engine.replace_current_builder_level(
-        name="Final Siege"
-    )
-    loaded_level = load_level_file(save_path)
-
-    assert replaced_path == save_path
-    assert replaced_level.name == "Final Siege"
+    library.save(engine.export_builder_level(name="Final Siege"), key)
+    loaded_level = library.levels()[key]
     assert loaded_level.name == "Final Siege"
     assert loaded_level.birds == ["red", "eagle"]

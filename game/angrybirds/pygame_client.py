@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Optional
 
 import pygame
@@ -46,13 +45,14 @@ from angrybirds.constants import (
     WINDOW_WIDTH,
 )
 from angrybirds.engine import GameEngine, distance
-from angrybirds.levels import delete_saved_builder_level, list_saved_builder_levels, load_all_levels
+from angrybirds.levels import level_from_dict
 from angrybirds.models import GameState, LevelSpec
-from angrybirds.scores import get_high_score, save_high_score
+from angrybirds.scores import Library, layout
+from angrybirds.community import Run, Worker
 
 
 class PygameClient:
-    def __init__(self) -> None:
+    def __init__(self, library=None) -> None:
         pygame.init()
         pygame.display.set_caption("Angry Birds - Physics Sandbox")
         self.screen = pygame.display.set_mode((WINDOW_WIDTH, WINDOW_HEIGHT))
@@ -63,18 +63,26 @@ class PygameClient:
         self.medium_font = pygame.font.SysFont("arial", 34, bold=True)
         self.large_font = pygame.font.SysFont("arial", 52, bold=True)
         self.hero_font = pygame.font.SysFont("arial", 28, bold=True)
-        self.engine = GameEngine(load_all_levels())
+        self.library = library or Library()
+        self.engine = GameEngine(self.library.levels(False))
+        self.worker = Worker()
+        self.player = "Player"
+        self.name_input = ""
+        self.rows = []
+        self.page = 0
+        self.draft = None
+        self.attempt = None
+        self.finished = False
         self.assets = self._load_assets()
-        self.mode = "home"
+        self._leave()
         self.running = True
         self.show_help_overlay = False
         self.show_builder_load_menu = False
-        self.builder_load_entries: list[tuple[Path, LevelSpec]] = []
+        self.builder_load_entries: list[tuple[str, LevelSpec]] = []
         self.builder_load_page = 0
         self.show_save_dialog = False
         self.save_dialog_mode = "new"
         self.save_dialog_text = ""
-        self.result_recorded_level_id: Optional[str] = None
         self.status_message = ""
         self.status_message_frames = 0
         self.home_buttons = self._build_home_buttons()
@@ -153,6 +161,10 @@ class PygameClient:
     def run(self) -> None:
         while self.running:
             self._handle_events()
+            if not self.running:
+                self._leave()
+                break
+            self.worker.poll()
             if self.mode == "level" or (
                 self.mode == "builder" and self.engine.state.builder_playing
             ):
@@ -178,19 +190,183 @@ class PygameClient:
             elif event.type == pygame.MOUSEBUTTONUP and event.button == 1:
                 self._handle_mouse_up(*event.pos)
 
-    def _start_level(self, level_id: str) -> None:
-        self.engine.start_level(level_id)
-        self.mode = "level"
-        self.result_recorded_level_id = None
+    def _leave(self):
+        self.worker.cancel()
+        self.mode = "home"
+        self.attempt = None
         self.show_help_overlay = False
         self.show_builder_load_menu = False
         self.show_save_dialog = False
+
+    def _start_level(self, key):
+        self._play(self.engine.levels[key], Run("local", key))
+
+    def _play(self, level, attempt):
+        self._leave()
+        self.active_level = level
+        self.engine.play(level)
+        self.mode = "level"
+        self.attempt = attempt
+        self.finished = False
         self.status_message_frames = 0
+
+    def _replay(self):
+        if self.attempt.mode == "community":
+            self._ranked(self.attempt.key)
+        else:
+            self._play(self.active_level, self.attempt)
+
+    def _ranked(self, key):
+        self._leave()
+        self.mode = "starting"
+
+        def ready(data):
+            identity = str(data["id"])
+            level = level_from_dict(
+                dict(data["layout"], id=identity, name=data["name"])
+            )
+            self._play(level, Run("community", identity, data["token"]))
+
+        self.worker.send(f"/levels/{key}/sessions", {"player": self.player}, ready)
+
+    def _browse(self, mode, page=0):
+        self._leave()
+        self.mode = mode
+        self.page = max(0, page)
+        self.rows = []
+        start = self.page * 8
+        if mode == "personal":
+            self.rows = list(self.library.levels().values())[start : start + 8]
+        else:
+            self.worker.send(f"/levels?limit=8&offset={start}", None, self._listed)
+
+    def _listed(self, rows):
+        self.rows = rows
+
+    def _menu_key(self, event):
+        key = event.key
+        if key == pygame.K_ESCAPE:
+            self._leave()
+        elif self.mode == "name":
+            if key == pygame.K_RETURN and self.name_input.strip():
+                self.player = self.name_input.strip()
+                self._leave()
+            elif key == pygame.K_BACKSPACE:
+                self.name_input = self.name_input[:-1]
+            elif event.unicode.isprintable() and len(self.name_input) < 20:
+                self.name_input += event.unicode
+        elif key == pygame.K_t and self.worker.failed:
+            self.worker.send(*self.worker.failed)
+        elif self.worker.pending:
+            return
+        elif self.mode in ("personal", "community"):
+            if key == pygame.K_LEFT or (key == pygame.K_RIGHT and len(self.rows) == 8):
+                self._browse(
+                    self.mode, self.page + (1 if key == pygame.K_RIGHT else -1)
+                )
+            elif 0 <= key - pygame.K_1 < len(self.rows):
+                self.selected = self.rows[key - pygame.K_1]
+                self.mode = "draft" if self.mode == "personal" else "public"
+        elif self.mode == "draft":
+            level = self.selected
+            if key == pygame.K_RETURN:
+                self._play(level, Run("local", level.level_id))
+            elif key == pygame.K_p:
+                self.mode = "confirm"
+        elif self.mode == "confirm" and key == pygame.K_RETURN:
+            level = self.selected
+
+            def published(data):
+                self.mode = "published"
+                self.published_id = data["id"]
+
+            self.worker.send(
+                "/levels",
+                {"name": level.name, "author": self.player, "layout": layout(level)},
+                published,
+            )
+        elif self.mode == "public":
+            identity = self.selected["id"]
+            if key == pygame.K_RETURN:
+                self._ranked(str(identity))
+            elif key == pygame.K_l:
+                self.mode = "board"
+                self.rows = []
+                self.worker.send(f"/leaderboard/{identity}?limit=8", None, self._listed)
+
+    def _draw_menu(self):
+        pygame.draw.rect(
+            self.screen, PANEL_DARK, (190, 90, 1120, 720), border_radius=25
+        )
+        mode = self.mode
+        title = {
+            "personal": "Play my levels",
+            "community": "Community",
+            "draft": "Personal draft",
+            "public": "Community level",
+            "confirm": "Publish a public copy?",
+            "published": "Published",
+            "starting": "Ranked run",
+            "name": "Display name",
+            "board": "Top scores",
+        }[mode]
+        self._blit_text(title, self.large_font, ACCENT_GOLD, (750, 165))
+        lines = []
+        if mode == "community" and self.worker.pending:
+            return
+        if mode in ("personal", "community"):
+            lines = [
+                f"Page {self.page+1}    |    1–8 select    |    Left / Right change page"
+            ]
+            for i, row in enumerate(self.rows, 1):
+                detail = (
+                    f"{row.name}    Best {self.library.best(row.level_id)}"
+                    if mode == "personal"
+                    else f"#{row['id']}    {row['name']}    by {row['author']}"
+                )
+                lines.append(f"{i}     {detail}")
+        elif mode == "draft":
+            lines = [self.selected.name, "Enter   Play locally       P   Publish..."]
+        elif mode == "confirm":
+            lines = [
+                f"{self.selected.name} by {self.player}",
+                "Enter publishes this saved layout with a new leaderboard.",
+                "A retry after a lost reply may create another copy.",
+            ]
+        elif mode == "published":
+            lines = [
+                f"{self.selected.name}    Public #{self.published_id}",
+                "Open Community to compete.",
+            ]
+        elif mode == "public":
+            lines = [
+                self.selected["name"],
+                f"Enter   Ranked as {self.player}       L   Leaderboard",
+            ]
+        elif mode == "board":
+            lines = [self.selected["name"]] + [
+                f"{r['rank']}.    {r['player']}     {r['score']}" for r in self.rows
+            ]
+        elif mode == "name":
+            lines = [
+                self.name_input + "_",
+                "Backspace edits    Enter keeps this name for this launch",
+            ]
+        if (
+            mode in ("board", "personal", "community")
+            and not self.rows
+            and not self.worker.message
+        ):
+            lines.append("Nothing here yet")
+        for i, line in enumerate(lines):
+            self._blit_text(line, self.small_font, WHITE, (750, 250 + i * 51))
+        self._blit_text("Esc   Home", self.small_font, ACCENT_GOLD, (750, 755))
 
     def _start_builder(self) -> None:
         self.engine.start_builder()
         self.mode = "builder"
-        self.result_recorded_level_id = None
+        self.attempt = Run("playtest", "builder")
+        self.draft = None
         self.show_help_overlay = False
         self.show_builder_load_menu = False
         self.show_save_dialog = False
@@ -198,18 +374,18 @@ class PygameClient:
 
     def _record_completed_score(self) -> None:
         state = self.engine.state
-        if (
-            self.mode != "level"
-            or not state.won
-            or not state.level_id
-            or self.result_recorded_level_id == state.level_id
-        ):
+        run = self.attempt
+        if self.mode != "level" or not state.won or self.finished:
             return
-
+        self.finished = True
         score = max(0, state.score)
-        is_new_best = save_high_score(state.level_id, score)
-        self.result_recorded_level_id = state.level_id
-        if is_new_best:
+        if run.mode == "community":
+            self.worker.send(
+                "/scores",
+                {"token": run.token, "score": score},
+                lambda _: self._set_status_message("Ranked score saved", frames=600),
+            )
+        elif run.mode == "local" and self.library.record(run.key, score):
             self._set_status_message(f"New best for {state.level_name}: {score}")
 
     def _open_builder_load_menu(self) -> None:
@@ -222,14 +398,14 @@ class PygameClient:
 
     def _open_save_dialog(self, mode: str) -> None:
         self.save_dialog_mode = mode
-        if mode == "replace" and self.engine.current_builder_save_path is not None:
+        if mode == "replace" and self.draft is not None:
             self.save_dialog_text = self.engine.export_builder_level().name
-            for save_path, level in list_saved_builder_levels():
-                if save_path == self.engine.current_builder_save_path:
+            for save_path, level in list(self.library.levels().items()):
+                if save_path == self.draft:
                     self.save_dialog_text = level.name
                     break
         else:
-            slot_number = len(list_saved_builder_levels()) + 1
+            slot_number = len(list(self.library.levels().items())) + 1
             self.save_dialog_text = f"Builder Level {slot_number:02d}"
         self.show_save_dialog = True
         self.show_builder_load_menu = False
@@ -244,32 +420,28 @@ class PygameClient:
         if event.key == pygame.K_BACKSPACE:
             self.save_dialog_text = self.save_dialog_text[:-1]
             return
-        if event.unicode and len(self.save_dialog_text) < 32:
+        if event.unicode and len(self.save_dialog_text) < 28:
             if event.unicode.isprintable():
                 self.save_dialog_text += event.unicode
 
     def _commit_save_dialog(self) -> None:
         level_name = self.save_dialog_text.strip() or "Untitled Builder Level"
-        if self.save_dialog_mode == "replace":
-            saved_level, save_path = self.engine.replace_current_builder_level(
-                name=level_name
-            )
-        else:
-            saved_level, save_path = self.engine.save_builder_level_to_next_slot(
-                name=level_name
-            )
+        level = self.engine.export_builder_level(name=level_name)
+        self.draft = self.library.save(
+            level, self.draft if self.save_dialog_mode == "replace" else None
+        )
         self.show_save_dialog = False
-        self._set_status_message(f"Saved {saved_level.name} to {save_path.name}")
+        self._set_status_message(f"Saved {level_name}")
 
     def _handle_hud_button_click(self, mouse_x: int, mouse_y: int) -> bool:
         for action, _label, rect, _color in self._hud_button_specs():
             if not rect.collidepoint(mouse_x, mouse_y):
                 continue
-            if action == "replace" and self.engine.current_builder_save_path is None:
+            if action == "replace" and self.draft is None:
                 self._set_status_message("Load a saved level before replacing it.")
                 return True
             if action == "menu":
-                self.mode = "home"
+                self._leave()
                 self.status_message_frames = 0
             elif action == "help":
                 self.show_help_overlay = not self.show_help_overlay
@@ -277,8 +449,7 @@ class PygameClient:
                 if self.engine.state.builder_playing:
                     self.engine.restart_builder_play()
                 else:
-                    self.engine.reset_level()
-                self.result_recorded_level_id = None
+                    self._replay()
             elif action == "edit":
                 self.engine.restore_builder_editor()
             elif action == "save":
@@ -291,6 +462,12 @@ class PygameClient:
         return False
 
     def _handle_keydown(self, event: pygame.event.Event) -> None:
+        if self.mode not in ("level", "builder", "home"):
+            self._menu_key(event)
+            return
+        if self.mode == "level" and event.key == pygame.K_t and self.worker.failed:
+            self.worker.send(*self.worker.failed)
+            return
         if self.show_save_dialog:
             self._handle_save_dialog_keydown(event)
             return
@@ -308,7 +485,7 @@ class PygameClient:
                     self.builder_load_page + 1,
                 )
                 return
-            if event.unicode.isdigit():
+            if event.unicode in "123456789" and event.unicode:
                 visible_index = int(event.unicode) - 1
                 if not 0 <= visible_index < 6:
                     return
@@ -322,7 +499,7 @@ class PygameClient:
             self.show_builder_load_menu = False
             self.show_save_dialog = False
             if self.mode in {"level", "builder"}:
-                self.mode = "home"
+                self._leave()
             else:
                 self.running = False
             return
@@ -332,18 +509,25 @@ class PygameClient:
             return
 
         if self.mode == "home":
-            if event.unicode.isdigit():
+            if event.unicode in "123456789" and event.unicode:
                 index = int(event.unicode) - 1
                 ordered_ids = sorted(self.engine.levels)
                 if 0 <= index < len(ordered_ids):
                     self._start_level(ordered_ids[index])
+            elif event.key == pygame.K_m:
+                self._browse("personal")
+            elif event.key == pygame.K_c:
+                self._browse("community")
+            elif event.key == pygame.K_n:
+                self.name_input = self.player
+                self.mode = "name"
             elif event.key == pygame.K_b:
                 self._start_builder()
             return
 
         if self.mode == "level":
             if event.key == pygame.K_r:
-                self.engine.reset_level()
+                self._replay()
             elif event.key == pygame.K_SPACE:
                 self.engine.activate_ability()
             return
@@ -381,11 +565,13 @@ class PygameClient:
                     return
             return
 
+        if self.mode not in ("level", "builder"):
+            return
         if self._handle_hud_button_click(mouse_x, mouse_y):
             return
 
         if distance(mouse_x, mouse_y, *HOME_BUTTON_CENTER) <= 30:
-            self.mode = "home"
+            self._leave()
             self.status_message_frames = 0
             return
 
@@ -508,8 +694,36 @@ class PygameClient:
 
         if self.mode == "home":
             self._draw_home()
-        else:
+        elif self.mode in ("level", "builder"):
             self._draw_game()
+        else:
+            self._draw_menu()
+        if self.worker.pending and self.mode == "community":
+            self._blit_text(
+                "Connecting to Community", self.medium_font, WHITE, (750, 385)
+            )
+            self._blit_text(
+                "The server may take a minute to wake up.",
+                self.small_font,
+                PANEL_FILL,
+                (750, 445),
+            )
+            phase = pygame.time.get_ticks() // 160 % 5
+            for i in range(5):
+                pygame.draw.circle(
+                    self.screen,
+                    ACCENT_GOLD if i == phase else BUTTON_FILL,
+                    (682 + 34 * i, 515),
+                    9,
+                )
+            self._blit_text(
+                "Esc   Cancel and play offline", self.small_font, WHITE, (750, 600)
+            )
+        elif self.worker.message:
+            pygame.draw.rect(
+                self.screen, PANEL_DARK, (335, 10, 830, 54), border_radius=14
+            )
+            self._blit_text(self.worker.message, self.small_font, WHITE, (750, 37))
 
     def _draw_home(self) -> None:
         self._draw_home_shell()
@@ -542,7 +756,8 @@ class PygameClient:
         home_lines = [
             "Birds: Red standard, Yellow burst, Blue split, Eagle slam.",
             "Builder mode: create layouts and instantly playtest them.",
-            "Hotkeys: 1-5 launch levels, B opens builder mode, H opens help.",
+            "1–5   Play    B   Builder    M   My levels / Publish",
+            f"C   Community    N   Name ({self.player})",
         ]
         for index, line in enumerate(home_lines):
             self._blit_text_left(
@@ -561,12 +776,24 @@ class PygameClient:
             pygame.draw.rect(self.screen, fill, rect, border_radius=22)
             pygame.draw.rect(self.screen, WHITE, rect, width=3, border_radius=22)
             y_offset = -18 if level_id != "builder" else -10
-            self._blit_text(title, self.medium_font, BUTTON_TEXT, (rect.centerx, rect.centery + y_offset))
-            self._blit_text(subtitle, self.micro_font, PANEL_SOFT, (rect.centerx, rect.centery + 18))
+            self._blit_text(
+                title,
+                self.medium_font,
+                BUTTON_TEXT,
+                (rect.centerx, rect.centery + y_offset),
+            )
+            self._blit_text(
+                subtitle, self.micro_font, PANEL_SOFT, (rect.centerx, rect.centery + 18)
+            )
             if level_id != "builder":
-                best_score = get_high_score(level_id)
+                best_score = self.library.best(level_id)
                 best_label = f"Best: {best_score}" if best_score else "Best: --"
-                self._blit_text(best_label, self.micro_font, ACCENT_GOLD, (rect.centerx, rect.centery + 44))
+                self._blit_text(
+                    best_label,
+                    self.micro_font,
+                    ACCENT_GOLD,
+                    (rect.centerx, rect.centery + 44),
+                )
 
     def _draw_home_shell(self) -> None:
         hero_rect = pygame.Rect(60, 110, 660, 560)
@@ -642,7 +869,9 @@ class PygameClient:
             panel = pygame.Surface((rect.width, rect.height), pygame.SRCALPHA)
             panel.fill((246, 248, 255, 210))
             self.screen.blit(panel, rect.topleft)
-            pygame.draw.rect(self.screen, PANEL_OUTLINE, rect, width=2, border_radius=20)
+            pygame.draw.rect(
+                self.screen, PANEL_OUTLINE, rect, width=2, border_radius=20
+            )
 
         self._blit_text(
             state.level_name,
@@ -656,8 +885,8 @@ class PygameClient:
             TEXT_MUTED,
             (score_rect.centerx - 56, score_rect.y + 68),
         )
-        if state.level_id and state.level_id != "builder":
-            best = get_high_score(state.level_id)
+        if self.attempt.mode == "local":
+            best = self.library.best(state.level_id)
             self._blit_text(
                 f"Best: {best}",
                 self.micro_font,
@@ -726,14 +955,18 @@ class PygameClient:
         title = "Controls"
         if self.mode == "builder" and not self.engine.state.builder_playing:
             title = "Builder Tools"
-        self._blit_text(title, self.micro_font, TEXT_MUTED, (control_rect.centerx, control_rect.y + 16))
+        self._blit_text(
+            title,
+            self.micro_font,
+            TEXT_MUTED,
+            (control_rect.centerx, control_rect.y + 16),
+        )
         for action, label, rect, color in self._hud_button_specs():
-            disabled = action == "replace" and self.engine.current_builder_save_path is None
+            disabled = action == "replace" and self.draft is None
             fill = TEXT_MUTED if disabled else color
             pygame.draw.rect(self.screen, fill, rect, border_radius=10)
             pygame.draw.rect(self.screen, WHITE, rect, width=2, border_radius=10)
             self._blit_text(label, self.micro_font, WHITE, rect.center)
-
 
     def _draw_overlay(self) -> None:
         state = self.engine.state
@@ -1033,7 +1266,7 @@ class PygameClient:
         )
 
     def _refresh_builder_load_entries(self) -> None:
-        self.builder_load_entries = list_saved_builder_levels()
+        self.builder_load_entries = list(self.library.levels().items())
 
     def _builder_load_visible_start(self) -> int:
         return self.builder_load_page * 6
@@ -1102,8 +1335,12 @@ class PygameClient:
         return panel_rect, input_rect, primary_rect, replace_rect, cancel_rect
 
     def _handle_save_dialog_mouse_down(self, mouse_x: int, mouse_y: int) -> None:
-        panel_rect, _input_rect, primary_rect, replace_rect, cancel_rect = self._save_dialog_rects()
-        if cancel_rect.collidepoint(mouse_x, mouse_y) or not panel_rect.collidepoint(mouse_x, mouse_y):
+        panel_rect, _input_rect, primary_rect, replace_rect, cancel_rect = (
+            self._save_dialog_rects()
+        )
+        if cancel_rect.collidepoint(mouse_x, mouse_y) or not panel_rect.collidepoint(
+            mouse_x, mouse_y
+        ):
             self.show_save_dialog = False
             return
         if primary_rect.collidepoint(mouse_x, mouse_y):
@@ -1111,7 +1348,7 @@ class PygameClient:
             self._commit_save_dialog()
             return
         if replace_rect.collidepoint(mouse_x, mouse_y):
-            if self.engine.current_builder_save_path is None:
+            if self.draft is None:
                 self._set_status_message("Load a saved level before replacing it.")
                 return
             self.save_dialog_mode = "replace"
@@ -1119,34 +1356,44 @@ class PygameClient:
 
     def _load_saved_builder_entry(self, index: int) -> None:
         save_path, _level = self.builder_load_entries[index]
-        loaded_level = self.engine.load_builder_level(save_path)
+        self.draft = save_path
+        loaded_level = self.engine.edit(_level)
         self.show_builder_load_menu = False
         self._set_status_message(f"Loaded {loaded_level.name}")
 
     def _delete_saved_builder_entry(self, index: int) -> None:
         save_path, level = self.builder_load_entries[index]
-        delete_saved_builder_level(save_path)
-        self.engine.current_builder_save_path = None
+        self.library.delete(save_path)
+        self.draft = None
         self._refresh_builder_load_entries()
         self._clamp_builder_load_page()
         if not self.builder_load_entries:
             self.show_builder_load_menu = False
-        self._set_status_message(f"Deleted {level.name}; saved levels renumbered")
+        self._set_status_message(f"Deleted {level.name}")
 
     def _draw_builder_load_menu(self) -> None:
         overlay = pygame.Surface((WINDOW_WIDTH, WINDOW_HEIGHT), pygame.SRCALPHA)
         overlay.fill((8, 12, 22, 130))
         self.screen.blit(overlay, (0, 0))
 
-        panel_rect, row_rects, delete_rects, prev_rect, next_rect = self._builder_load_menu_rects()
+        panel_rect, row_rects, delete_rects, prev_rect, next_rect = (
+            self._builder_load_menu_rects()
+        )
         panel = pygame.Surface((panel_rect.width, panel_rect.height), pygame.SRCALPHA)
         panel.fill((245, 248, 255, 242))
         self.screen.blit(panel, panel_rect.topleft)
-        pygame.draw.rect(self.screen, PANEL_OUTLINE, panel_rect, width=3, border_radius=26)
+        pygame.draw.rect(
+            self.screen, PANEL_OUTLINE, panel_rect, width=3, border_radius=26
+        )
 
-        self._blit_text("Saved Builder Levels", self.medium_font, PANEL_DARK, (panel_rect.centerx, panel_rect.y + 44))
         self._blit_text(
-            "Click a level to load it. Delete removes a slot and renumbers the rest.",
+            "Saved Builder Levels",
+            self.medium_font,
+            PANEL_DARK,
+            (panel_rect.centerx, panel_rect.y + 44),
+        )
+        self._blit_text(
+            "Click a level to load it. Delete removes this draft and its local best.",
             self.micro_font,
             TEXT_MUTED,
             (panel_rect.centerx, panel_rect.y + 82),
@@ -1165,13 +1412,22 @@ class PygameClient:
                 display_name = f"{display_name[:23]}..."
             label = f"{visible_start + row_index + 1}. {display_name}"
             details = f"{len(level.birds)} birds, {len(level.pigs)} pigs, {len(level.objects)} objects"
-            self._blit_text_left(label, self.tiny_font, WHITE, (row_rect.x + 18, row_rect.y + 8))
-            self._blit_text_left(details, self.micro_font, PANEL_SOFT, (row_rect.x + 360, row_rect.y + 12))
+            self._blit_text_left(
+                label, self.tiny_font, WHITE, (row_rect.x + 18, row_rect.y + 8)
+            )
+            self._blit_text_left(
+                details,
+                self.micro_font,
+                PANEL_SOFT,
+                (row_rect.x + 360, row_rect.y + 12),
+            )
             self._blit_text("Delete", self.micro_font, WHITE, delete_rect.center)
 
         page_count = self._builder_load_page_count()
         prev_color = TEXT_MUTED if self.builder_load_page == 0 else BUTTON_FILL
-        next_color = TEXT_MUTED if self.builder_load_page >= page_count - 1 else BUTTON_FILL
+        next_color = (
+            TEXT_MUTED if self.builder_load_page >= page_count - 1 else BUTTON_FILL
+        )
         pygame.draw.rect(self.screen, prev_color, prev_rect, border_radius=12)
         pygame.draw.rect(self.screen, next_color, next_rect, border_radius=12)
         pygame.draw.rect(self.screen, WHITE, prev_rect, width=2, border_radius=12)
@@ -1190,14 +1446,20 @@ class PygameClient:
         overlay.fill((8, 12, 22, 125))
         self.screen.blit(overlay, (0, 0))
 
-        panel_rect, input_rect, primary_rect, replace_rect, cancel_rect = self._save_dialog_rects()
+        panel_rect, input_rect, primary_rect, replace_rect, cancel_rect = (
+            self._save_dialog_rects()
+        )
         panel = pygame.Surface((panel_rect.width, panel_rect.height), pygame.SRCALPHA)
         panel.fill((245, 248, 255, 244))
         self.screen.blit(panel, panel_rect.topleft)
-        pygame.draw.rect(self.screen, PANEL_OUTLINE, panel_rect, width=3, border_radius=24)
+        pygame.draw.rect(
+            self.screen, PANEL_OUTLINE, panel_rect, width=3, border_radius=24
+        )
 
         title = "Save Builder Level"
-        self._blit_text(title, self.medium_font, PANEL_DARK, (panel_rect.centerx, panel_rect.y + 44))
+        self._blit_text(
+            title, self.medium_font, PANEL_DARK, (panel_rect.centerx, panel_rect.y + 44)
+        )
         self._blit_text(
             "Name this layout, then save a new slot or replace the loaded one.",
             self.micro_font,
@@ -1206,11 +1468,18 @@ class PygameClient:
         )
 
         pygame.draw.rect(self.screen, WHITE, input_rect, border_radius=12)
-        pygame.draw.rect(self.screen, PANEL_OUTLINE, input_rect, width=2, border_radius=12)
+        pygame.draw.rect(
+            self.screen, PANEL_OUTLINE, input_rect, width=2, border_radius=12
+        )
         input_text = self.save_dialog_text or "Untitled Builder Level"
-        self._blit_text_left(input_text, self.small_font, PANEL_DARK, (input_rect.x + 16, input_rect.y + 12))
+        self._blit_text_left(
+            input_text,
+            self.small_font,
+            PANEL_DARK,
+            (input_rect.x + 16, input_rect.y + 12),
+        )
 
-        replace_disabled = self.engine.current_builder_save_path is None
+        replace_disabled = self.draft is None
         buttons = [
             (primary_rect, "Save New", SUCCESS_GREEN),
             (replace_rect, "Replace", TEXT_MUTED if replace_disabled else BUTTON_FILL),
